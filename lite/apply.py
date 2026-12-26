@@ -197,6 +197,15 @@ if n != 1:
     fail("abiFilters: найдено %d" % n)
 p.write_text(s, encoding="utf-8")
 
+# Нативный код библиотеки тоже только под 32-битный ARM: сборка заметно быстрее
+p = pathlib.Path("TMessagesProj/build.gradle")
+s = p.read_text(encoding="utf-8")
+anchor = "    defaultConfig {\n        minSdk 23\n"
+if s.count(anchor) != 1:
+    fail("defaultConfig библиотеки не найден")
+s = s.replace(anchor, anchor + '        ndk {\n            abiFilters "armeabi-v7a"\n        }\n')
+p.write_text(s, encoding="utf-8")
+
 p = pathlib.Path("gradle.properties")
 s, n = re.subn(r"(?m)^APP_PACKAGE=.*$", "APP_PACKAGE=" + PKG, p.read_text(encoding="utf-8"))
 if n != 1:
@@ -211,4 +220,8 @@ for p in pathlib.Path(".").glob("TMessagesProj*/google-services.json"):
         c["client_info"]["android_client_info"]["package_name"] = PKG + suffix
         data["client"].append(c)
     p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+p = pathlib.Path("TMessagesProj_AppHuawei/agconnect-services.json")
+data = json.loads(p.read_text(encoding="utf-8"))
+data["client"]["package_name"] = PKG
+p.write_text(json.dumps(data, indent=2), encoding="utf-8")
 print("lite: готово")
