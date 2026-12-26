@@ -1,15 +1,10 @@
-name: Build Telegyou
+name: Build Telegyou Lite
 on:
   push:
     branches: [master]
   pull_request:
     branches: [master]
   workflow_dispatch:
-    inputs:
-      plugins:
-        description: 'Also build Telegyou + plugins'
-        type: boolean
-        default: true
 
 jobs:
   build:
@@ -59,10 +54,13 @@ jobs:
       - name: Apply Telegyou mod
         run: bash telegyou-mod.sh && bash telegyou-ui.sh
 
-      - name: Rename app to Telegyou
+      - name: Apply Lite layer
+        run: python3 lite/apply.py
+
+      - name: Rename app to Telegyou Lite
         run: |
           for f in $(grep -rl --include=strings.xml 'name="AppName' TMessagesProj TMessagesProj_App 2>/dev/null); do
-            sed -i 's|\(<string name="AppName[A-Za-z]*"[^>]*>\)[^<]*\(</string>\)|\1Telegyou\2|' "$f"
+            sed -i 's|\(<string name="AppName[A-Za-z]*"[^>]*>\)[^<]*\(</string>\)|\1Telegyou Lite\2|' "$f"
           done
 
       - name: Install NDK and accept licenses
@@ -79,11 +77,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Telegyou-apk
+          name: Telegyou-Lite-apk
           path: TMessagesProj_App/build/outputs/apk/**/*.apk
-
-  plugins:
-    # Second build in parallel: Telegyou + plugins (feature of exteraGram, exteraSquad)
-    if: ${{ github.event_name == 'push' || inputs.plugins }}
-    uses: ./.github/workflows/build-plugins.yml
-    secrets: inherit
