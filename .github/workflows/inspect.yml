@@ -1,31 +1,38 @@
 name: inspect
 on: workflow_dispatch
+permissions:
+  actions: read
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - name: Search
+      - name: Download both APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          J=TMessagesProj/src/main/java/org/telegram/ui
-          F=$J/Components/ChatActivityEnterView.java
-          echo "=== 1: рисование кнопки отправки ==="
-          sed -n 15370,15450p $F
-          echo "=== 2: класс с RADIUS ==="
-          sed -n 15725,15745p $F
-          echo "=== 3: рисование на 3306 ==="
-          sed -n 3285,3330p $F
-          echo "=== 4: фон поля ==="
-          grep -n "BlurredBackgroundDrawable\|shouldDrawBackground\|backgroundDrawable" $F | head -40
-          echo "=== 5: иконка микрофона ==="
-          G=$(find TMessagesProj -name ChatActivityEnterViewAnimatedIconView.java | head -1); echo "$G"; head -90 "$G"
-          echo "=== 6: список чатов ==="
-          grep -n "nameString = " $J/Cells/DialogCell.java | head -30
-          echo "=== 7: шапка чата ==="
-          grep -n "avatarContainer.setTitle(" $J/ChatActivity.java
-          grep -n "void updateTitle" $J/ChatActivity.java
-          echo "=========== ПРОВЕРКА МОДА ==========="
-          bash telegyou-mod.sh > modlog.txt 2>&1 || true
-          grep -n "WARNING" modlog.txt || echo "WARNING нет"
-          grep -n "zz-fixes" modlog.txt || echo "строк zz-fixes нет"
-          tail -3 modlog.txt
+          gh run download 52013225323 -R ${{ github.repository }} -D old
+          gh run download 52022768732 -R ${{ github.repository }} -D new
+          cp "$(find old -name '*.apk' | head -1)" old.apk
+          cp "$(find new -name '*.apk' | head -1)" new.apk
+          find old new -type f -exec ls -la {} \;
+      - name: Compare
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          for a in old new; do
+            echo "##### $a"
+            $BT/apksigner verify -v --print-certs --min-sdk-version 23 $a.apk 2>&1 | grep -v "^WARNING: META" | head -20
+            $BT/zipalign -c -v 4 $a.apk | tail -1
+            $BT/aapt2 dump badging $a.apk 2>&1 | grep -E "^package|dkVersion|native-code|launchable|testOnly|rror" 
+            unzip -l $a.apk | grep -E " lib/"
+          done
+      - name: Enable KVM
+        run: sudo chmod 666 /dev/kvm
+      - name: Install on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          script: bash .github/check.sh
