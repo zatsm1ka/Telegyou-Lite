@@ -10,6 +10,9 @@ import pathlib
 import re
 import sys
 
+sys.path.insert(0, "lite")
+import design
+
 ROOT = pathlib.Path("TMessagesProj/src/main/java/org/telegram")
 PKG = "com.telegyou.lite"
 LITE = "org.telegram.messenger.TelegyouLite.ON"
@@ -17,6 +20,10 @@ LITE = "org.telegram.messenger.TelegyouLite.ON"
 
 def esc(s):
     return "".join(ch if ord(ch) < 128 else "\\u%04x" % ord(ch) for ch in s)
+
+
+def note(s):
+    return esc(s).replace("\n", "\\n")
 
 
 def fail(msg):
@@ -131,7 +138,7 @@ p.write_text(s, encoding="utf-8")
 
 # --- Обычный экран настроек вместо WebView
 rows = [
-    ("Внешний вид", "Цвета, фон, шрифт, иконка", "TelegyouLookFragment"),
+    ("Внешний вид", "Цвета, фон, шрифт", "TelegyouLookFragment"),
     ("Языки", "Язык мода", "TelegyouLanguageFragment"),
     ("Кто печатает", "Подсказка, когда тебе пишут", "TelegyouTypingFragment"),
     ("Прокси", "Настройки подключения", "TelegyouProxyFragment"),
@@ -162,7 +169,7 @@ public class TelegyouLiteFragment extends TelegyouPage {
         list.addView(TelegyouUi.note(c, "%s"));
     }
 }
-""" % (body, esc("Неофициальный клиент. Основан на Telegyou и Telegram для Android, GPL v2.")), encoding="utf-8")
+""" % (body, note("by zatsm1ka\n\nНеофициальный клиент. Основан на Telegyou и Telegram для Android, GPL v2.")), encoding="utf-8")
 edit("ui/SettingsActivity.java", [
     ("presentSettingFragment(new TelegyouWebFragment());", "presentSettingFragment(new TelegyouLiteFragment());", 1)])
 
@@ -188,6 +195,8 @@ if a < 0 or b < a:
     fail("TelegyouLookFragment: не найден раздел дизайна")
 s = s[:a] + s[b + len("        list.addView(designCard);\n"):]
 p.write_text(s, encoding="utf-8")
+
+design.run(ROOT, LITE, esc, fail, edit, gate, cut)
 
 # --- Сборка: одна архитектура, своё имя пакета (ставится рядом с Telegyou)
 p = pathlib.Path("TMessagesProj_App/build.gradle")
