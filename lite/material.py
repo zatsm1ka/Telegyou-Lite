@@ -111,3 +111,119 @@ def run(ROOT, LITE, fail, edit):
          "        if (key == Theme.key_chat_serviceBackground || key == Theme.key_chat_serviceBackgroundSelected) {\n"
          "            if (tones(isDark)) return key == Theme.key_chat_serviceBackground\n"
          "                    ? TelegyouTones.containerHigh(isDark) : TelegyouTones.containerHighest(isDark);\n", 1)])
+
+
+def theme(ROOT, LITE, esc, fail, edit):
+    """Светлая и тёмная тема: одно место решает, какая сейчас, и понятный выбор в «Внешнем виде»."""
+    NIGHT = "org.telegram.ui.ActionBar.Theme.isCurrentThemeDark()"
+
+    # Встроенная светлая тема не хранит цвет фона в таблице, поэтому угадывать темноту по таблице нельзя:
+    # фон и текст становились тёмными, а карточки оставались светлыми.
+    edit("messenger/TelegyouExpressive.java", [
+        ("boolean isDark = ColorUtils.calculateLuminance(colors.get(Theme.key_windowBackgroundWhite, 0xFF121216)) < 0.35;",
+         "boolean isDark = Theme.isCurrentThemeDark();", 1)])
+    edit("messenger/TelegyouColors.java", [
+        ("boolean isDark = table == null || !light(table.get(Theme.key_windowBackgroundWhite, 0xFFFFFFFF));",
+         "boolean isDark = Theme.isCurrentThemeDark();", 1),
+        ("if (c != 0 && table != null && !light(table.get(Theme.key_windowBackgroundWhite, 0xFFFFFFFF))) {",
+         "if (c != 0 && Theme.isCurrentThemeDark()) {", 1),
+        # Цвет фона из «Внешнего вида» тёмный, в светлой теме он не нужен
+        ("return TelegyouExpressive.design() ? chatPalette().background : 0;",
+         "return TelegyouExpressive.design() && Theme.isCurrentThemeDark() ? chatPalette().background : 0;", 1)])
+
+    # После смены светлой темы на тёмную пересобираем экраны: часть цветов мода задаётся при создании
+    edit("ui/LaunchActivity.java", [
+        ("        } else if (id == NotificationCenter.didSetNewTheme) {\n",
+         "        } else if (id == NotificationCenter.didSetNewTheme) {\n            telegyouThemeChanged();\n", 1),
+        ("    public void rebuildAllFragments(boolean last) {\n",
+         "    private Boolean telegyouDark;\n\n"
+         "    private void telegyouThemeChanged() {\n"
+         "        if (Theme.getPreviousTheme() != null) return; // a theme preview\n"
+         "        final boolean dark = Theme.isCurrentThemeDark();\n"
+         "        if (telegyouDark != null && telegyouDark == dark) return;\n"
+         "        final boolean first = telegyouDark == null;\n"
+         "        telegyouDark = dark;\n"
+         "        if (first) return;\n"
+         "        AndroidUtilities.runOnUIThread(() -> {\n"
+         "            if (isFinishing() || actionBarLayout == null) return;\n"
+         "            BaseFragment top = actionBarLayout.getLastFragment();\n"
+         "            if (top instanceof TelegyouPage) ((TelegyouPage) top).rebuild();\n"
+         "            rebuildAllFragments(top instanceof MainTabsActivity);\n"
+         "        });\n"
+         "    }\n\n"
+         "    public void rebuildAllFragments(boolean last) {\n", 1),
+        ("        telegyouUpdatePrivacy(false);\n        org.telegram.ui.TelegyouLiteTools.onResume(this);\n",
+         "        telegyouUpdatePrivacy(false);\n        org.telegram.ui.TelegyouLiteTools.onResume(this);\n"
+         "        if (telegyouDark == null) telegyouDark = Theme.isCurrentThemeDark();\n", 1)])
+
+    edit("messenger/TelegyouTheme.java", [
+        ("    public static boolean hasCustomBackground() {\n",
+         "    public static void clearBg() {\n"
+         "        prefs().edit().remove(\"bg\").apply();\n"
+         "        version++;\n"
+         "        TelegyouDesignSwitch.version++;\n"
+         "    }\n\n"
+         "    public static boolean hasCustomBackground() {\n", 1)])
+
+    # --- «Внешний вид»: вместо нерабочих «Тёмный» и «Стекло» — настоящий выбор темы, первым на экране
+    p = ROOT / "ui/TelegyouLookFragment.java"
+    s = p.read_text(encoding="utf-8")
+
+    def cut(start, end, new):
+        nonlocal s
+        a = s.find(start)
+        b = s.find(end, a)
+        if s.count(start) != 1 or a < 0 or b < 0:
+            fail("Внешний вид: " + start[:60])
+        s = s[:a] + new + s[b:]
+
+    L = "org.telegram.messenger.TelegyouLang.t("
+    cut("        list.addView(TelegyouUi.section(c, %s\"%s\")));\n" % (L, esc("Фон")),
+        "        list.addView(TelegyouUi.section(c, %s\"%s\")));\n" % (L, esc("Цвет фона")),
+        "        if (%s) {\n" % NIGHT)
+    s = s.replace("%s\"%s\")" % (L, esc("Цвет фона")), "%s\"%s\")" % (L, esc("Фон тёмной темы")))
+    old = "        list.addView(bgs);\n"
+    if s.count(old) != 1:
+        fail("Внешний вид: карточка фона")
+    s = s.replace(old,
+        "        if (TelegyouTheme.hasCustomBackground()) {\n"
+        "            bgs.addView(TelegyouUi.divider(c));\n"
+        "            bgs.addView(TelegyouUi.arrowRow(c, TelegyouLang.t(\"%s\"), \"\", () -> {\n"
+        "                TelegyouTheme.clearBg();\n"
+        "                apply();\n"
+        "            }));\n"
+        "        }\n" % esc("Вернуть фон Material You") + old + "        }\n")
+    s = s.replace("boolean sel = index == TelegyouTheme.bgIndex();",
+                  "boolean sel = TelegyouTheme.hasCustomBackground() && index == TelegyouTheme.bgIndex();")
+    cut("        list.addView(TelegyouUi.note(c, %s\"%s" % (L, esc("«Стекло»")), "\n        // ---- ", "")
+    cut("    private TextView seg(Context c, String label, boolean on, final boolean glass) {",
+        "    @Override\n    protected void build(",
+        "    private TextView themeButton(Context c, String label, final int mode) {\n"
+        "        boolean on = TelegyouLiteTools.themeMode() == mode;\n"
+        "        TextView t = TelegyouUi.text(c, TelegyouLang.t(label), 15,\n"
+        "                on ? org.telegram.messenger.TelegyouExpressive.onM3Accent(%s) : Color.WHITE, true);\n"
+        "        t.setGravity(Gravity.CENTER);\n"
+        "        t.setPadding(TelegyouUi.dp(4), TelegyouUi.dp(14), TelegyouUi.dp(4), TelegyouUi.dp(14));\n"
+        "        t.setBackground(on ? TelegyouUi.accentGrad(20) : TelegyouUi.round(0x00000000, 20));\n"
+        "        t.setOnClickListener(v -> {\n"
+        "            TelegyouUi.tick(v);\n"
+        "            TelegyouLiteTools.setThemeMode(mode, v);\n"
+        "            rebuild();\n"
+        "        });\n"
+        "        return t;\n"
+        "    }\n\n" % NIGHT)
+    font = "        list.addView(TelegyouUi.section(c, TelegyouLang.t(\"%s\")));\n" % esc("Шрифт интерфейса")
+    if s.count(font) != 1:
+        fail("Внешний вид: раздел шрифта")
+    names = ["Светлая", "Тёмная", "Как в системе"]
+    s = s.replace(font,
+        "        list.addView(TelegyouUi.section(c, TelegyouLang.t(\"%s\")));\n" % esc("Тема")
+        + "        LinearLayout themeCard = TelegyouUi.card(c);\n"
+        "        LinearLayout themeRow = new LinearLayout(c);\n"
+        "        themeRow.setGravity(Gravity.CENTER_VERTICAL);\n"
+        "        themeRow.setPadding(TelegyouUi.dp(8), TelegyouUi.dp(8), TelegyouUi.dp(8), TelegyouUi.dp(8));\n"
+        + "".join("        themeRow.addView(themeButton(c, \"%s\", %d), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, %s));\n"
+                  % (esc(n), i, "1.4f" if i == 2 else "1f") for i, n in enumerate(names))
+        + "        themeCard.addView(themeRow);\n"
+        "        list.addView(themeCard);\n" + font)
+    p.write_text(s, encoding="utf-8")

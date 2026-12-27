@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.view.View;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -22,6 +23,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -252,6 +254,34 @@ public final class TelegyouLiteTools {
 
     private static SharedPreferences open(String name) {
         return ApplicationLoader.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE);
+    }
+
+    // --- Light and dark theme
+
+    public static final int LIGHT = 0, DARK = 1, SYSTEM = 2;
+
+    /** -1 when night mode follows a schedule or the light sensor. */
+    public static int themeMode() {
+        if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SYSTEM) return SYSTEM;
+        if (Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_NONE) return -1;
+        return Theme.isCurrentThemeDark() ? DARK : LIGHT;
+    }
+
+    public static void setThemeMode(int mode, View from) {
+        Theme.selectedAutoNightType = mode == SYSTEM ? Theme.AUTO_NIGHT_TYPE_SYSTEM : Theme.AUTO_NIGHT_TYPE_NONE;
+        Theme.saveAutoNightThemeConfig();
+        Theme.cancelAutoNightThemeCallbacks();
+        if (mode == SYSTEM) {
+            Theme.checkAutoNightThemeConditions(true);
+            return;
+        }
+        boolean dark = mode == DARK;
+        // The day theme is the one that stays after a restart, so it has to match too.
+        if (Theme.isCurrentThemeDark() == dark && Theme.getCurrentTheme().isDark() == dark) return;
+        SharedPreferences p = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Context.MODE_PRIVATE);
+        Theme.ThemeInfo info = Theme.getTheme(p.getString(dark ? "lastDarkTheme" : "lastDayTheme", ""));
+        if (info == null || info.isDark() != dark) info = Theme.getTheme(dark ? "Dark Blue" : "Blue");
+        if (info != null) Theme.switchThemeWithReveal(info, false, -1, from);
     }
 
     public static void askRestart(Activity activity, String title) {

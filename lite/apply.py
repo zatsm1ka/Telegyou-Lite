@@ -140,7 +140,7 @@ p.write_text(s, encoding="utf-8")
 
 # --- Обычный экран настроек вместо WebView
 rows = [
-    ("Внешний вид", "Цвета, фон, шрифт", "TelegyouLookFragment()"),
+    ("Внешний вид", "Светлая и тёмная тема, цвета", "TelegyouLookFragment()"),
     ("Скорость и память", "Турбо, трафик, кэш, аватарки", "TelegyouLitePage(TelegyouLitePage.SPEED)"),
     ("Безопасность", "Уведомления, скриншоты", "TelegyouLitePage(TelegyouLitePage.PRIVACY)"),
     ("Нижняя панель", "Порядок и скрытие вкладок", "TelegyouLitePage(TelegyouLitePage.TABS)"),
@@ -206,6 +206,7 @@ p.write_text(s, encoding="utf-8")
 design.run(ROOT, LITE, esc, fail, edit, gate, cut)
 features.run(ROOT, LITE, esc, fail, edit, gate)
 material.run(ROOT, LITE, fail, edit)
+material.theme(ROOT, LITE, esc, fail, edit)
 
 # --- Сборка: одна архитектура, своё имя пакета (ставится рядом с Telegyou)
 p = pathlib.Path("TMessagesProj_App/build.gradle")

@@ -130,7 +130,8 @@ public final class TelegyouTones {
             Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteInputFieldActivated,
             Theme.key_dialogTextLink, Theme.key_dialogInputFieldActivated, Theme.key_progressCircle,
             Theme.key_undo_cancelColor, Theme.key_inappPlayerPlayPause, Theme.key_player_progress,
-            Theme.key_dialogFloatingButton, Theme.key_chat_inLoader
+            Theme.key_dialogFloatingButton, Theme.key_chat_inLoader,
+            Theme.key_telegram_color_dialogsLogo, Theme.key_telegram_color_text
     };
     private static final int[] QUIET_TEXT = {
             Theme.key_windowBackgroundWhiteGrayText3, Theme.key_windowBackgroundWhiteGrayText4,
