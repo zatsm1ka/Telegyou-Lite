@@ -6,6 +6,8 @@ import android.os.Build;
 
 import androidx.core.graphics.ColorUtils;
 
+import org.telegram.ui.ActionBar.Theme;
+
 /**
  * Telegyou Lite: Material 3 tonal palettes. Tone is CIE L*, as in Material Design.
  * Android 12+ takes the system wallpaper palettes, older versions derive them from the chosen accent.
@@ -75,8 +77,17 @@ public final class TelegyouTones {
         return get(group, dark ? darkTone : lightTone);
     }
 
-    public static int page(boolean dark) { return get(N1, dark, 5, 94); }
-    public static int surface(boolean dark) { return get(N1, dark, 10, 98); }
+    /** The background picked in the appearance settings, or 0. Everything above it stays tonal. */
+    private static int custom(boolean dark) {
+        return dark && TelegyouTheme.hasCustomBackground() ? TelegyouTheme.bgColor() : 0;
+    }
+
+    private static int or(int color, int fallback) { return color != 0 ? color : fallback; }
+
+    public static int page(boolean dark) { return or(custom(dark), get(N1, dark, 5, 94)); }
+    public static int surface(boolean dark) { return or(custom(dark), get(N1, dark, 10, 98)); }
+    public static int chat(boolean dark) { return or(custom(dark), get(N1, dark, 6, 96)); }
+    public static int section(boolean dark) { return get(N1, dark, custom(dark) != 0 ? 13 : 10, 98); }
     public static int container(boolean dark) { return get(N1, dark, 14, 94); }
     public static int containerHigh(boolean dark) { return get(N1, dark, 17, 92); }
     public static int onSurface(boolean dark) { return get(N1, dark, 90, 10); }
@@ -87,4 +98,40 @@ public final class TelegyouTones {
     public static int onPrimaryContainer(boolean dark) { return get(A1, dark, 90, 10); }
     public static int secondaryContainer(boolean dark) { return get(A2, dark, 30, 86); }
     public static int onSecondaryContainer(boolean dark) { return get(A2, dark, 90, 10); }
+
+    private static final int[] ACCENT_TEXT = {
+            Theme.key_chats_actionMessage, Theme.key_chats_nameMessage, Theme.key_chats_nameMessage_threeLines,
+            Theme.key_chats_attachMessage, Theme.key_windowBackgroundWhiteLinkText,
+            Theme.key_windowBackgroundWhiteBlueText2, Theme.key_windowBackgroundWhiteBlueText3,
+            Theme.key_windowBackgroundWhiteBlueText5, Theme.key_windowBackgroundWhiteBlueText6,
+            Theme.key_windowBackgroundWhiteBlueText7, Theme.key_windowBackgroundWhiteBlueButton,
+            Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteInputFieldActivated,
+            Theme.key_dialogTextLink, Theme.key_dialogInputFieldActivated, Theme.key_progressCircle,
+            Theme.key_undo_cancelColor, Theme.key_inappPlayerPlayPause, Theme.key_player_progress,
+            Theme.key_dialogFloatingButton, Theme.key_chat_inLoader
+    };
+    private static final int[] QUIET_TEXT = {
+            Theme.key_windowBackgroundWhiteGrayText3, Theme.key_windowBackgroundWhiteGrayText4,
+            Theme.key_windowBackgroundWhiteGrayText5, Theme.key_windowBackgroundWhiteGrayText6,
+            Theme.key_windowBackgroundWhiteGrayText7, Theme.key_windowBackgroundWhiteGrayText8,
+            Theme.key_windowBackgroundWhiteHintText, Theme.key_dialogTextHint, Theme.key_dialogTextGray3,
+            Theme.key_inappPlayerPerformer, Theme.key_inappPlayerClose, Theme.key_chats_pinnedIcon, Theme.key_chats_muteIcon
+    };
+    private static final int[] CALL_BAR = {
+            Theme.key_returnToCallBackground, Theme.key_voipgroup_topPanelGreen1, Theme.key_voipgroup_topPanelGreen2,
+            Theme.key_voipgroup_topPanelBlue1, Theme.key_voipgroup_topPanelBlue2
+    };
+
+    /** Keys Telegyou left on Telegram's own blue, green and grey. Never call Theme.getColor from here. */
+    public static Integer override(int key, boolean dark) {
+        for (int k : ACCENT_TEXT) if (k == key) return primary(dark);
+        for (int k : QUIET_TEXT) if (k == key) return onSurfaceVariant(dark);
+        for (int k : CALL_BAR) if (k == key) return primaryContainer(dark);
+        if (key == Theme.key_returnToCallText) return onPrimaryContainer(dark);
+        if (key == Theme.key_undo_background) return get(N1, dark, 22, 90);
+        if (key == Theme.key_undo_infoColor || key == Theme.key_inappPlayerTitle) return onSurface(dark);
+        if (key == Theme.key_inappPlayerBackground) return container(dark);
+        if (key == Theme.key_dialogFloatingIcon || key == Theme.key_chat_inMediaIcon) return onPrimary(dark);
+        return null;
+    }
 }

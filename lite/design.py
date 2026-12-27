@@ -7,23 +7,24 @@ import shutil
 def run(ROOT, LITE, esc, fail, edit, gate, cut):
     T = "org.telegram.messenger.TelegyouTones."
     EX = "messenger/TelegyouExpressive.java"
-    shutil.copy("lite/java/TelegyouTones.java", ROOT / "messenger/TelegyouTones.java")
+    for name in ("TelegyouTones.java", "TelegyouCookie.java"):
+        shutil.copy("lite/java/" + name, ROOT / "messenger" / name)
 
     # --- Цвета: настоящие тональные палитры Material 3
-    # Свой цвет фона, выбранный пользователем, сохраняет прежний расчёт.
+    # Свой цвет фона меняет только подложку, остальное остаётся тональным.
     p = ROOT / EX
     s = p.read_text(encoding="utf-8")
     s = s.replace("public class TelegyouExpressive {\n",
                   "public class TelegyouExpressive {\n\n"
                   "    private static boolean tones(boolean isDark) {\n"
-                  "        return TelegyouLite.ON && !(isDark && TelegyouTheme.hasCustomBackground());\n"
+                  "        return TelegyouLite.ON;\n"
                   "    }\n", 1)
     for sig, ret in [
         ("int inputPanelBg(boolean isDark)", "containerHigh(isDark)"),
         ("int topPanelBg(boolean isDark)", "container(isDark)"),
-        ("int chatSurface(boolean isDark)", "get(TelegyouTones.N1, isDark, 6, 96)"),
+        ("int chatSurface(boolean isDark)", "chat(isDark)"),
         ("int surface(boolean isDark)", "surface(isDark)"),
-        ("int surfaceContainerLow(boolean isDark)", "surface(isDark)"),
+        ("int surfaceContainerLow(boolean isDark)", "section(isDark)"),
         ("int surfaceContainer(boolean isDark)", "container(isDark)"),
         ("int surfaceContainerHigh(boolean isDark)", "containerHigh(isDark)"),
         ("int primaryContainer(boolean isDark)", "primaryContainer(isDark)"),
@@ -88,6 +89,9 @@ def run(ROOT, LITE, esc, fail, edit, gate, cut):
         "            return;\n"
         "        }\n"
         "        float inset = AndroidUtilities.dp(4);\n")
+    sub("        if (!isOverrideKey(key) || !design()) {\n            return null;\n",
+        "        if (!isOverrideKey(key) || !design()) {\n"
+        "            return tones(isDark) && design() ? TelegyouTones.override(key, isDark) : null;\n")
     p.write_text(s, encoding="utf-8")
     print("lite:", EX)
 
@@ -227,3 +231,86 @@ def run(ROOT, LITE, esc, fail, edit, gate, cut):
         ("                anim = ValueAnimator.ofFloat(0f, 1f);\n                anim.setDuration(26000);",
          "                if (%s) return;\n                anim = ValueAnimator.ofFloat(0f, 1f);\n                anim.setDuration(26000);" % LITE, 1)])
     edit("ui/TelegyouRelease.java", [("        return a != null && !a.isFinishing()", "        return !%s && a != null && !a.isFinishing()" % LITE, 1)])
+    p = ROOT / "ui/TelegyouMotion.java"
+    s = p.read_text(encoding="utf-8")
+    old = "return TelegyouUi.round(tint(radius == 28 ? .17f : .055f), radius);"
+    if s.count(old) != 1:
+        fail("TelegyouMotion.panel")
+    s = s.replace(old, "return TelegyouUi.round(" + T + "section(org.telegram.ui.ActionBar.Theme.isCurrentThemeDark()), radius);")
+    p.write_text(s, encoding="utf-8")
+
+    # --- Показ экрана: сбрасываем признак и при «Стоп», и при остановке из шторки Android
+    edit("messenger/voip/VoIPService.java", [
+        ("	public void stopScreenCapture() {\n",
+         "	/** Ends a private call's screen share; does nothing when the camera is on instead. */\n"
+         "	public void stopPrivateScreencast() {\n"
+         "		if (groupCall != null || !isPrivateScreencast) return;\n"
+         "		setVideoState(false, Instance.VIDEO_STATE_INACTIVE);\n"
+         "		clearCamera();\n"
+         "		isPrivateScreencast = false;\n"
+         "		for (int a = 0; a < stateListeners.size(); a++) {\n"
+         "			stateListeners.get(a).onVideoAvailableChange(isVideoAvailable());\n"
+         "		}\n"
+         "	}\n\n"
+         "	public void stopScreenCapture() {\n"
+         "		if (groupCall == null) {\n"
+         "			stopPrivateScreencast();\n"
+         "			return;\n"
+         "		}\n", 1)])
+    edit("ui/VoIPFragment.java", [
+        ("                    if (sharingService != null && sharingService.isScreencast() && currentUserIsVideo) {\n"
+         "                        toggleCameraInput(); // stops the running screen share\n",
+         "                    if (sharingService != null && sharingService.isScreencast()) {\n"
+         "                        sharingService.stopPrivateScreencast();\n"
+         "                        previousState = currentState;\n"
+         "                        updateViewState();\n", 1)])
+    # Волна вокруг аватарки больше не обрезается по краям
+    edit("ui/TelegyouCallView.java", [("float r=mid*(incoming?.64f:.6f)*", "float r=mid*(incoming?.64f:.5f)*", 1)])
+
+    # --- Живое превью камеры в галерее (его выключал режим экономии)
+    edit("ui/Components/ChatAttachAlertPhotoLayout.java", [
+        ("!LiteMode.isEnabled(LiteMode.FLAGS_CHAT)", "(!%s && !LiteMode.isEnabled(LiteMode.FLAGS_CHAT))" % LITE, 3)])
+
+    # --- Аватарки с волнистым краем
+    C = "org.telegram.messenger.TelegyouCookie."
+    p = ROOT / "messenger/ImageReceiver.java"
+    s = p.read_text(encoding="utf-8")
+    old = "    private final Path roundPath = new Path();\n"
+    if s.count(old) != 1:
+        fail("ImageReceiver.roundPath")
+    s = s.replace(old, old + "    /** Telegyou Lite: draw full circles as a scalloped cookie. */\n    public boolean cookie;\n")
+    old = "canvas.drawRoundRect(roundRect, roundRadius[0], roundRadius[0], roundPaint);"
+    if s.count(old) != 2:
+        fail("ImageReceiver.drawRoundRect: %d" % s.count(old))
+    s = s.replace(old, "if (cookie && backgroundThreadDrawHolder == null && TelegyouCookie.fits(roundRect, roundRadius[0])) "
+                       "canvas.drawPath(TelegyouCookie.set(roundPath, roundRect), roundPaint); else " + old)
+    p.write_text(s, encoding="utf-8")
+    edit("ui/Components/AvatarDrawable.java", [
+        ("    private int roundRadius = -1;\n",
+         "    private int roundRadius = -1;\n    public boolean cookie;\n    private android.graphics.Path cookiePath;\n", 1),
+        ("            if (roundRadius > 0) {\n                AndroidUtilities.rectTmp.set(0, 0, size, size);\n",
+         "            if (cookie && roundRadius <= 0) {\n"
+         "                if (cookiePath == null) cookiePath = new android.graphics.Path();\n"
+         "                AndroidUtilities.rectTmp.set(0, 0, size, size);\n"
+         "                canvas.drawPath(" + C + "set(cookiePath, AndroidUtilities.rectTmp), backgroundPaint);\n"
+         "            } else if (roundRadius > 0) {\n                AndroidUtilities.rectTmp.set(0, 0, size, size);\n", 1)])
+    edit("ui/Components/VectorAvatarThumbDrawable.java", [
+        ("            canvas.drawRoundRect(gradientTools.bounds, roundRadius, roundRadius, gradientTools.paint);\n",
+         "            if (currentParent != null && currentParent.cookie && " + C + "fits(gradientTools.bounds, (int) roundRadius)) {\n"
+         "                canvas.drawPath(" + C + "set(new android.graphics.Path(), gradientTools.bounds), gradientTools.paint);\n"
+         "            } else canvas.drawRoundRect(gradientTools.bounds, roundRadius, roundRadius, gradientTools.paint);\n", 1)])
+    edit("ui/Cells/DialogCell.java", [
+        ("            avatarImage.setRoundRadius(avatarRadius);\n",
+         "            avatarImage.setRoundRadius(avatarRadius);\n"
+         "            avatarImage.cookie = avatarDrawable.cookie = avatarRadius == dp(28);\n", 1)])
+    edit("ui/Cells/ProfileSearchCell.java", [
+        ("        avatarDrawable = new AvatarDrawable();\n",
+         "        avatarDrawable = new AvatarDrawable();\n        avatarImage.cookie = avatarDrawable.cookie = true;\n", 1)])
+    edit("ui/Cells/UserCell.java", [
+        ("        avatarImageView.setRoundRadius(dp(24));\n",
+         "        avatarImageView.setRoundRadius(dp(24));\n"
+         "        avatarImageView.getImageReceiver().cookie = avatarDrawable.cookie = true;\n", 1)])
+    edit("ui/Components/ChatAvatarContainer.java", [
+        ("        avatarImageView.setRoundRadius(dp(21));\n        addView(avatarImageView);\n",
+         "        avatarImageView.setRoundRadius(dp(21));\n        addView(avatarImageView);\n"
+         "        avatarImageView.getImageReceiver().cookie = avatarDrawable.cookie = true;\n", 1)])

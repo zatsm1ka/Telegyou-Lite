@@ -139,7 +139,7 @@ p.write_text(s, encoding="utf-8")
 # --- Обычный экран настроек вместо WebView
 rows = [
     ("Внешний вид", "Цвета, фон, шрифт", "TelegyouLookFragment"),
-    ("Языки", "Язык мода", "TelegyouLanguageFragment"),
+    ("Языки", "Язык интерфейса мода", "TelegyouLanguageFragment"),
     ("Кто печатает", "Подсказка, когда тебе пишут", "TelegyouTypingFragment"),
     ("Прокси", "Настройки подключения", "TelegyouProxyFragment"),
 ]
