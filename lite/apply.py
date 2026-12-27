@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, "lite")
 import design
 import features
+import material
 
 ROOT = pathlib.Path("TMessagesProj/src/main/java/org/telegram")
 PKG = "com.telegyou.lite"
@@ -204,6 +205,7 @@ p.write_text(s, encoding="utf-8")
 
 design.run(ROOT, LITE, esc, fail, edit, gate, cut)
 features.run(ROOT, LITE, esc, fail, edit, gate)
+material.run(ROOT, LITE, fail, edit)
 
 # --- Сборка: одна архитектура, своё имя пакета (ставится рядом с Telegyou)
 p = pathlib.Path("TMessagesProj_App/build.gradle")

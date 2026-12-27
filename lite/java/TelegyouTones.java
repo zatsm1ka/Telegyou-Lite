@@ -84,13 +84,34 @@ public final class TelegyouTones {
 
     private static int or(int color, int fallback) { return color != 0 ? color : fallback; }
 
+    private static volatile int customColor, customTone;
+
+    /** A surface lying on the page. On a lighter custom background it goes up too, so it never merges with it. */
+    private static int up(boolean dark, int darkTone, int lightTone) {
+        int c = custom(dark);
+        if (c == 0) return get(N1, dark, darkTone, lightTone);
+        if (c != customColor) {
+            customTone = (int) Math.round(116 * Math.cbrt(ColorUtils.calculateLuminance(c)) - 16);
+            customColor = c;
+        }
+        return get(N1, Math.max(darkTone, Math.min(45, customTone + darkTone - 5)));
+    }
+
     public static int page(boolean dark) { return or(custom(dark), get(N1, dark, 5, 94)); }
     public static int surface(boolean dark) { return or(custom(dark), get(N1, dark, 10, 98)); }
     public static int chat(boolean dark) { return or(custom(dark), get(N1, dark, 6, 96)); }
-    public static int section(boolean dark) { return get(N1, dark, custom(dark) != 0 ? 13 : 10, 98); }
-    public static int card(boolean dark) { return get(N1, dark, 16, 99); }
-    public static int container(boolean dark) { return get(N1, dark, 14, 94); }
-    public static int containerHigh(boolean dark) { return get(N1, dark, 17, 92); }
+    public static int section(boolean dark) { return card(dark); }
+    public static int card(boolean dark) { return up(dark, 16, 99); }
+    public static int container(boolean dark) { return up(dark, 14, 94); }
+    public static int containerHigh(boolean dark) { return up(dark, 17, 92); }
+    /** Bars and round buttons over content: visible on pages, cards and dialogs alike. */
+    public static int containerHighest(boolean dark) { return up(dark, 22, 89); }
+    public static int inBubble(boolean dark) { return up(dark, 19, 100); }
+
+    /** Cards of lists drawn by RecyclerListView. */
+    public static int listCard(Theme.ResourcesProvider r, int fallback) {
+        return TelegyouExpressive.design() ? card(r != null ? r.isDark() : Theme.isCurrentThemeDark()) : fallback;
+    }
     public static int onSurface(boolean dark) { return get(N1, dark, 90, 10); }
     public static int onSurfaceVariant(boolean dark) { return get(N2, dark, 78, 32); }
     public static int primary(boolean dark) { return get(A1, dark, 80, 40); }

@@ -3,15 +3,23 @@ package org.telegram.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.TelegyouLang;
 import org.telegram.messenger.TelegyouLitePrefs;
+import org.telegram.messenger.TelegyouTones;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
 
@@ -104,15 +112,15 @@ public class TelegyouLitePage extends TelegyouPage {
             toggle(c, "Скрывать чаты в недавних", "Пустая карточка в списке приложений", "hide_recents", TelegyouLitePrefs.hideRecents(), this::updatePrivacy);
         } else if (kind == TABS) {
             ArrayList<Integer> order = TelegyouLitePrefs.tabOrder();
-            for (int tab : order) {
-                boolean hidden = TelegyouLitePrefs.isTabHidden(tab);
-                arrow(c, TAB_NAMES[tab], hidden ? TelegyouLang.t("Скрыто") : null, () -> tabMenu(tab, hidden));
-            }
+            LinearLayout rows = new LinearLayout(c);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            for (int tab : order) rows.addView(tabRow(c, rows, tab));
+            card.addView(rows);
             startCard(c, list);
             toggle(c, "Подписи под значками", null, "tab_labels", TelegyouLitePrefs.tabLabels(), null);
             startCard(c, list);
             arrow(c, "Применить", TelegyouLang.t("Перезапустить приложение"), () -> TelegyouLiteTools.askRestart(getParentActivity(), "Нижняя панель"));
-            list.addView(TelegyouUi.note(c, TelegyouLang.t("Нажми на вкладку, чтобы передвинуть или скрыть её. «Чаты» и «Настройки» скрыть нельзя.")));
+            list.addView(TelegyouUi.note(c, TelegyouLang.t("Потяни за полоски слева, чтобы передвинуть вкладку. Переключатель справа скрывает её. «Чаты» и «Настройки» скрыть нельзя.")));
         } else if (kind == CONFIRM) {
             toggle(c, "Спрашивать перед звонком", null, "confirm_calls", TelegyouLitePrefs.confirmCalls(), null);
             toggle(c, "Спрашивать перед стикером", null, "confirm_stickers", TelegyouLitePrefs.confirmStickers(), null);
@@ -127,13 +135,86 @@ public class TelegyouLitePage extends TelegyouPage {
         }
     }
 
-    private void tabMenu(int tab, boolean hidden) {
-        String[] names = TelegyouLitePrefs.canHide(tab)
-                ? new String[]{"Левее", "Правее", hidden ? "Показать" : "Скрыть"} : new String[]{"Левее", "Правее"};
-        choose(TAB_NAMES[tab], names, i -> {
-            if (i == 2) TelegyouLitePrefs.setTabHidden(tab, !hidden);
-            else TelegyouLitePrefs.moveTab(tab, i == 0 ? -1 : 1);
+    /** Drag handle, name and a switch. A tap on the row still offers the move without dragging. */
+    private View tabRow(Context c, LinearLayout rows, int tab) {
+        final boolean dark = Theme.isCurrentThemeDark();
+        LinearLayout row = new LinearLayout(c);
+        row.setTag(tab);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(AndroidUtilities.dp(60));
+        row.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(18), 0);
+
+        View handle = new View(c) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                paint.setColor(TelegyouTones.onSurfaceVariant(dark));
+                float x = getWidth() / 2f, y = getHeight() / 2f, w = AndroidUtilities.dp(9), h = AndroidUtilities.dp(1);
+                for (int i = -1; i <= 1; i++) {
+                    float cy = y + i * AndroidUtilities.dp(5);
+                    canvas.drawRoundRect(x - w, cy - h, x + w, cy + h, h, h, paint);
+                }
+            }
+        };
+        handle.setContentDescription(TelegyouLang.t("Передвинуть"));
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            private float from;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                int action = e.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    from = e.getRawY();
+                    row.animate().cancel();
+                    row.setTranslationY(0);
+                    row.setTranslationZ(AndroidUtilities.dp(1));
+                    row.setBackground(TelegyouUi.round(TelegyouTones.containerHighest(dark), 20));
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                } else if (action == MotionEvent.ACTION_MOVE) {
+                    float y = e.getRawY() - from;
+                    int at = rows.indexOfChild(row), step = y > 0 ? 1 : -1;
+                    View near = rows.getChildAt(at + step);
+                    // The neighbour is moved, not this row: a removed view would lose the touch.
+                    if (near != null && Math.abs(y) > near.getHeight() / 2f) {
+                        rows.removeView(near);
+                        rows.addView(near, at);
+                        from += step * near.getHeight();
+                        y = e.getRawY() - from;
+                    }
+                    if (near == null) y = 0;
+                    row.setTranslationY(y);
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    row.animate().translationY(0).setDuration(120).start();
+                    row.setTranslationZ(0);
+                    row.setBackground(null);
+                    ArrayList<Integer> order = new ArrayList<>();
+                    for (int i = 0; i < rows.getChildCount(); i++) order.add((Integer) rows.getChildAt(i).getTag());
+                    TelegyouLitePrefs.setTabOrder(order);
+                }
+                return true;
+            }
         });
+        row.addView(handle, new LinearLayout.LayoutParams(AndroidUtilities.dp(52), AndroidUtilities.dp(60)));
+
+        TextView name = TelegyouUi.text(c, TelegyouLang.t(TAB_NAMES[tab]), 17, 0xFFFFFFFF, true);
+        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (TelegyouLitePrefs.canHide(tab)) {
+            boolean shown = !TelegyouLitePrefs.isTabHidden(tab);
+            name.setAlpha(shown ? 1f : .5f);
+            TelegyouUi.Sw sw = new TelegyouUi.Sw(c, shown);
+            sw.setContentDescription(TelegyouLang.t("Показывать") + ": " + TelegyouLang.t(TAB_NAMES[tab]));
+            sw.setOnClickListener(v -> {
+                boolean now = !sw.isChecked();
+                sw.setChecked(now, true);
+                name.setAlpha(now ? 1f : .5f);
+                TelegyouLitePrefs.setTabHidden(tab, !now);
+            });
+            row.addView(sw);
+        }
+        row.setOnClickListener(v -> choose(TAB_NAMES[tab], new String[]{"Левее", "Правее"},
+                i -> TelegyouLitePrefs.moveTab(tab, i == 0 ? -1 : 1)));
+        return row;
     }
 
     private void pick(String action, int code) {

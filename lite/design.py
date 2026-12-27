@@ -21,7 +21,7 @@ def run(ROOT, LITE, esc, fail, edit, gate, cut):
                   "    }\n", 1)
     for sig, ret in [
         ("int inputPanelBg(boolean isDark)", "containerHigh(isDark)"),
-        ("int topPanelBg(boolean isDark)", "container(isDark)"),
+        ("int topPanelBg(boolean isDark)", "containerHigh(isDark)"),
         ("int chatSurface(boolean isDark)", "chat(isDark)"),
         ("int surface(boolean isDark)", "surface(isDark)"),
         ("int surfaceContainerLow(boolean isDark)", "section(isDark)"),
@@ -43,7 +43,7 @@ def run(ROOT, LITE, esc, fail, edit, gate, cut):
         s = s.replace(head, head + "        if (tones(%s)) return TelegyouTones.%s;\n" % (d, ret))
     # Пузыри: свой цвет пользователя по-прежнему важнее
     for name, key, ret in [("m3OutBubble", "OUT", "primaryContainer(isDark)"),
-                           ("m3InBubble", "IN", "get(TelegyouTones.N1, isDark, 17, 100)")]:
+                           ("m3InBubble", "IN", "inBubble(isDark)")]:
         old = ("    private static int %s(boolean isDark) {\n"
                "        int custom = TelegyouColors.get(TelegyouColors.%s);\n"
                "        if (custom != 0) {\n            return custom;\n        }\n" % (name, key))

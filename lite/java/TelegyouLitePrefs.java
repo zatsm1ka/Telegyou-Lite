@@ -134,6 +134,10 @@ public final class TelegyouLitePrefs {
         int from = order.indexOf(kind), to = from + by;
         if (to < 0 || to >= order.size()) return;
         Collections.swap(order, from, to);
+        setTabOrder(order);
+    }
+
+    public static void setTabOrder(ArrayList<Integer> order) {
         StringBuilder sb = new StringBuilder();
         for (int k : order) sb.append(sb.length() == 0 ? "" : ",").append(k);
         prefs().edit().putString("tab_order", sb.toString()).apply();
