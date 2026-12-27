@@ -1,0 +1,266 @@
+package org.telegram.ui;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.BuildVars;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.LiteMode;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.TelegyouLang;
+import org.telegram.messenger.TelegyouLitePrefs;
+import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
+import org.telegram.messenger.browser.Browser;
+import org.telegram.ui.ActionBar.AlertDialog;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.Set;
+
+/** Telegyou Lite: updates, settings transfer, confirmations and the first launch. */
+public final class TelegyouLiteTools {
+    private static final String LATEST = "https://api.github.com/repos/zatsm1ka/Telegyou-Lite/releases/latest";
+    private static final String PAGE = "https://github.com/zatsm1ka/Telegyou-Lite/releases/latest";
+    private static final int MAX_FILE = 256 * 1024;
+    /** Looks and switches only: no account data, no proxies, no typing history. */
+    private static final String[] FILES = {"telegyou_lite", "telegyou_theme", "telegyou_colors", "telegyou_style", "telegyou_black"};
+    private static final Set<String> SKIP = new HashSet<>(Arrays.asList("streak", "best", "total", "version",
+            "first_day", "last_day", "update_checked", "update_skipped", "welcome_done"));
+
+    private static long callAllowedUntil;
+    private static boolean checking;
+
+    private TelegyouLiteTools() {}
+
+    static String t(String s) { return TelegyouLang.t(s); }
+
+    static void toast(String s) {
+        Toast.makeText(ApplicationLoader.applicationContext, t(s), Toast.LENGTH_LONG).show();
+    }
+
+    // --- Confirmations
+
+    /** Returns true when the call has to wait for an answer. The permission dialog after a yes does not ask again. */
+    public static boolean holdCall(Activity activity, boolean video, Runnable call) {
+        if (activity == null || !TelegyouLitePrefs.confirmCalls()) return false;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now < callAllowedUntil) return false;
+        ask(activity, video ? "Начать видеозвонок?" : "Позвонить?", null, "Позвонить", () -> {
+            callAllowedUntil = android.os.SystemClock.elapsedRealtime() + 30_000;
+            call.run();
+        });
+        return true;
+    }
+
+    public static void ask(Context context, String title, String message, String ok, Runnable run) {
+        try {
+            AlertDialog.Builder b = new AlertDialog.Builder(context);
+            b.setTitle(t(title));
+            if (message != null) b.setMessage(t(message));
+            b.setPositiveButton(t(ok), (dialog, which) -> run.run());
+            b.setNegativeButton(t("Отмена"), null);
+            b.show();
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    // --- First launch and daily checks
+
+    public static void onResume(Activity activity) {
+        if (!UserConfig.getInstance(UserConfig.selectedAccount).isClientActivated()) return;
+        AndroidUtilities.runOnUIThread(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()
+                    || SharedConfig.isWaitingForPasscodeEnter || AndroidUtilities.needShowPasscode()) return;
+            if (!welcome(activity)) checkUpdate(activity, false);
+        }, 2500);
+    }
+
+    private static boolean welcome(Activity activity) {
+        SharedPreferences p = TelegyouLitePrefs.prefs();
+        if (p.getBoolean("welcome_done", false)) return false;
+        p.edit().putBoolean("welcome_done", true).apply();
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        ((ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(info);
+        if (TelegyouLitePrefs.turbo() || info.totalMem > 3300L * 1024 * 1024) return false;
+        ask(activity, "Включить «Турбо»?", "На этом телефоне немного памяти. «Турбо» отключит анимации, превью камеры и автозагрузку видео и файлов. Выключить его можно в настройках Telegyou Lite.",
+                "Включить", () -> TelegyouLitePrefs.set("turbo", true));
+        return true;
+    }
+
+    // --- Updates
+
+    public static void checkUpdate(Activity activity, boolean manual) {
+        SharedPreferences p = TelegyouLitePrefs.prefs();
+        long now = System.currentTimeMillis();
+        if (checking || !manual && (!p.getBoolean("updates", true)
+                || Math.abs(now - p.getLong("update_checked", 0)) < 24 * 60 * 60 * 1000L)) return;
+        checking = true;
+        new Thread(() -> {
+            String found = null;
+            boolean ok = false, none = false;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(LATEST).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setRequestProperty("Accept", "application/vnd.github+json");
+                c.setRequestProperty("User-Agent", "Telegyou-Lite");
+                int code = c.getResponseCode();
+                none = code == 404; // no releases yet
+                if (code == 200) {
+                    try (InputStream in = c.getInputStream()) {
+                        found = new JSONObject(new String(read(in), "UTF-8")).getString("tag_name");
+                    }
+                    ok = true;
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final String tag = found;
+            final boolean answered = ok || none;
+            AndroidUtilities.runOnUIThread(() -> {
+                checking = false;
+                if (answered) p.edit().putLong("update_checked", System.currentTimeMillis()).apply();
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                if (tag != null && newer(tag, BuildVars.BUILD_VERSION_STRING)) {
+                    if (!manual && tag.equals(p.getString("update_skipped", null))) return;
+                    p.edit().putString("update_skipped", tag).apply();
+                    String name = tag.replaceAll("[^0-9A-Za-z._-]", "");
+                    ask(activity, "Вышла новая версия", "Telegyou Lite " + name, "Открыть", () -> Browser.openUrl(activity, PAGE));
+                } else if (manual) {
+                    toast(answered ? "У тебя последняя версия" : "Не удалось проверить обновления");
+                }
+            });
+        }, "telegyou-lite-update").start();
+    }
+
+    static boolean newer(String tag, String current) {
+        int[] a = numbers(tag), b = numbers(current);
+        for (int i = 0; i < 3; i++) if (a[i] != b[i]) return a[i] > b[i];
+        return false;
+    }
+
+    private static int[] numbers(String version) {
+        int[] out = new int[3];
+        String[] parts = version.replaceAll("[^0-9.]", "").split("\\.");
+        for (int i = 0; i < 3 && i < parts.length; i++) out[i] = Utilities.parseInt(parts[i]);
+        return out;
+    }
+
+    private static byte[] read(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            if (out.size() > MAX_FILE) throw new java.io.IOException("too large");
+        }
+        return out.toByteArray();
+    }
+
+    // --- Settings transfer
+
+    public static void save(Uri uri) {
+        Utilities.globalQueue.postRunnable(() -> {
+            String result = "Настройки сохранены";
+            try (OutputStream out = ApplicationLoader.applicationContext.getContentResolver().openOutputStream(uri)) {
+                JSONObject files = new JSONObject();
+                for (String name : FILES) {
+                    JSONObject o = new JSONObject();
+                    for (Map.Entry<String, ?> e : open(name).getAll().entrySet()) {
+                        Object v = e.getValue();
+                        if (SKIP.contains(e.getKey())) continue;
+                        String type = v instanceof Boolean ? "b" : v instanceof Integer ? "i" : v instanceof Long ? "l"
+                                : v instanceof Float ? "f" : v instanceof String ? "s" : null;
+                        if (type != null) o.put(e.getKey(), new JSONArray().put(type).put(v instanceof Float ? ((Float) v).doubleValue() : v));
+                    }
+                    files.put(name, o);
+                }
+                JSONObject root = new JSONObject().put("app", "telegyou-lite").put("format", 1)
+                        .put("effects", LiteMode.getValue(true)).put("files", files);
+                out.write(root.toString(2).getBytes("UTF-8"));
+            } catch (Throwable e) {
+                FileLog.e(e);
+                result = "Не удалось сохранить файл";
+            }
+            final String text = result;
+            AndroidUtilities.runOnUIThread(() -> toast(text));
+        });
+    }
+
+    /** Reads the whole file first and writes nothing unless it is a settings file of this app. */
+    public static void restore(Activity activity, Uri uri) {
+        Utilities.globalQueue.postRunnable(() -> {
+            boolean ok = false;
+            try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri)) {
+                JSONObject root = new JSONObject(new String(read(in), "UTF-8"));
+                if (!"telegyou-lite".equals(root.optString("app")) || root.optInt("format") != 1) throw new IllegalArgumentException("not ours");
+                JSONObject files = root.getJSONObject("files");
+                for (String name : FILES) {
+                    JSONObject o = files.optJSONObject(name);
+                    if (o == null) continue;
+                    SharedPreferences p = open(name);
+                    Map<String, ?> now = p.getAll();
+                    SharedPreferences.Editor e = p.edit();
+                    for (Iterator<String> it = o.keys(); it.hasNext(); ) {
+                        String key = it.next();
+                        JSONArray v = o.getJSONArray(key);
+                        if (SKIP.contains(key)) continue;
+                        Object old = now.get(key);
+                        switch (v.getString(0)) {
+                            case "b": if (old == null || old instanceof Boolean) e.putBoolean(key, v.getBoolean(1)); break;
+                            case "i": if (old == null || old instanceof Integer) e.putInt(key, v.getInt(1)); break;
+                            case "l": if (old == null || old instanceof Long) e.putLong(key, v.getLong(1)); break;
+                            case "f": if (old == null || old instanceof Float) e.putFloat(key, (float) v.getDouble(1)); break;
+                            case "s": if (old == null || old instanceof String) e.putString(key, v.getString(1)); break;
+                        }
+                    }
+                    e.commit();
+                }
+                if (root.has("effects")) LiteMode.setAllFlags(root.getInt("effects"));
+                ok = true;
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+            final boolean done = ok;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!done) toast("Это не файл настроек Telegyou Lite");
+                else if (!activity.isFinishing()) askRestart(activity, "Настройки перенесены");
+            });
+        });
+    }
+
+    private static SharedPreferences open(String name) {
+        return ApplicationLoader.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE);
+    }
+
+    public static void askRestart(Activity activity, String title) {
+        ask(activity, title, "Чтобы всё применилось, приложение нужно перезапустить.", "Перезапустить", () -> {
+            Intent i = activity.getPackageManager().getLaunchIntentForPackage(activity.getPackageName());
+            if (i == null) return;
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            activity.startActivity(i);
+            AndroidUtilities.runOnUIThread(() -> Runtime.getRuntime().exit(0), 300);
+        });
+    }
+}

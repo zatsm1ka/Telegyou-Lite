@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, "lite")
 import design
+import features
 
 ROOT = pathlib.Path("TMessagesProj/src/main/java/org/telegram")
 PKG = "com.telegyou.lite"
@@ -138,15 +139,20 @@ p.write_text(s, encoding="utf-8")
 
 # --- Обычный экран настроек вместо WebView
 rows = [
-    ("Внешний вид", "Цвета, фон, шрифт", "TelegyouLookFragment"),
-    ("Языки", "Язык интерфейса мода", "TelegyouLanguageFragment"),
-    ("Кто печатает", "Подсказка, когда тебе пишут", "TelegyouTypingFragment"),
-    ("Прокси", "Настройки подключения", "TelegyouProxyFragment"),
+    ("Внешний вид", "Цвета, фон, шрифт", "TelegyouLookFragment()"),
+    ("Скорость и память", "Турбо, трафик, кэш, аватарки", "TelegyouLitePage(TelegyouLitePage.SPEED)"),
+    ("Безопасность", "Уведомления, скриншоты", "TelegyouLitePage(TelegyouLitePage.PRIVACY)"),
+    ("Нижняя панель", "Порядок и скрытие вкладок", "TelegyouLitePage(TelegyouLitePage.TABS)"),
+    ("Защита от промахов", "Звонки, стикеры, голосовые", "TelegyouLitePage(TelegyouLitePage.CONFIRM)"),
+    ("Кто печатает", "Подсказка, когда тебе пишут", "TelegyouTypingFragment()"),
+    ("Прокси", "Настройки подключения", "TelegyouProxyFragment()"),
+    ("Языки", "Язык интерфейса мода", "TelegyouLanguageFragment()"),
+    ("Обновления и перенос", "Новые версии, настройки в файл", "TelegyouLitePage(TelegyouLitePage.TRANSFER)"),
 ]
 body = "        card.addView(TelegyouUi.divider(c));\n".join(
     '        card.addView(TelegyouUi.arrowRow(c, TelegyouLang.t("%s"), TelegyouLang.t("%s"),\n'
     "                new TelegyouUi.OnClick() {\n"
-    "                    @Override public void run() { presentFragment(new %s()); }\n"
+    "                    @Override public void run() { presentFragment(new %s); }\n"
     "                }));\n" % (esc(a), esc(b), f) for a, b, f in rows)
 (ROOT / "ui/TelegyouLiteFragment.java").write_text("""package org.telegram.ui;
 
@@ -169,7 +175,7 @@ public class TelegyouLiteFragment extends TelegyouPage {
         list.addView(TelegyouUi.note(c, "%s"));
     }
 }
-""" % (body, note("by zatsm1ka\n\nНеофициальный клиент. Основан на Telegyou и Telegram для Android, GPL v2.")), encoding="utf-8")
+""" % (body, note("Версия %s, by zatsm1ka\n\nНеофициальный клиент. Основан на Telegyou и Telegram для Android, GPL v2." .replace("%s", pathlib.Path("lite/VERSION").read_text().strip(), 1))), encoding="utf-8")
 edit("ui/SettingsActivity.java", [
     ("presentSettingFragment(new TelegyouWebFragment());", "presentSettingFragment(new TelegyouLiteFragment());", 1)])
 
@@ -197,6 +203,7 @@ s = s[:a] + s[b + len("        list.addView(designCard);\n"):]
 p.write_text(s, encoding="utf-8")
 
 design.run(ROOT, LITE, esc, fail, edit, gate, cut)
+features.run(ROOT, LITE, esc, fail, edit, gate)
 
 # --- Сборка: одна архитектура, своё имя пакета (ставится рядом с Telegyou)
 p = pathlib.Path("TMessagesProj_App/build.gradle")
