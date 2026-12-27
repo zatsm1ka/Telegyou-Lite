@@ -236,7 +236,7 @@ def run(ROOT, LITE, esc, fail, edit, gate, cut):
     old = "return TelegyouUi.round(tint(radius == 28 ? .17f : .055f), radius);"
     if s.count(old) != 1:
         fail("TelegyouMotion.panel")
-    s = s.replace(old, "return TelegyouUi.round(" + T + "section(org.telegram.ui.ActionBar.Theme.isCurrentThemeDark()), radius);")
+    s = s.replace(old, "return TelegyouUi.round(" + T + "card(org.telegram.ui.ActionBar.Theme.isCurrentThemeDark()), radius);")
     p.write_text(s, encoding="utf-8")
 
     # --- Показ экрана: сбрасываем признак и при «Стоп», и при остановке из шторки Android
@@ -314,3 +314,31 @@ def run(ROOT, LITE, esc, fail, edit, gate, cut):
         ("        avatarImageView.setRoundRadius(dp(21));\n        addView(avatarImageView);\n",
          "        avatarImageView.setRoundRadius(dp(21));\n        addView(avatarImageView);\n"
          "        avatarImageView.getImageReceiver().cookie = avatarDrawable.cookie = true;\n", 1)])
+
+    # --- Страницы мода: фон темнее карточек, иначе они сливаются
+    edit("ui/TelegyouUi.java", [
+        ("canvas.drawColor(org.telegram.messenger.TelegyouExpressive.surfaceContainerLow());",
+         "canvas.drawColor(" + T + "page(org.telegram.ui.ActionBar.Theme.isCurrentThemeDark()));", 1)])
+    p = ROOT / "ui/TelegyouPage.java"
+    s = p.read_text(encoding="utf-8")
+    s, n = re.subn(r"(public int getNavigationBarColor\(\) \{\n)",
+                   r"\1        if (org.telegram.messenger.TelegyouExpressive.design()) return " + T
+                   + "page(Theme.isCurrentThemeDark());\n", s)
+    if n != 1:
+        fail("TelegyouPage.getNavigationBarColor: %d" % n)
+    p.write_text(s, encoding="utf-8")
+
+    # --- Тематическая иконка Android 13+
+    res = pathlib.Path("TMessagesProj/src/main/res")
+    shutil.copy("lite/res/telegyou_main_mono.png", res / "mipmap-xxxhdpi/telegyou_main_mono.png")
+    for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+        p = res / "mipmap-anydpi-v26" / name
+        s = p.read_text(encoding="utf-8")
+        if s.count("</adaptive-icon>") != 1 or "monochrome" in s:
+            fail(name)
+        p.write_text(s.replace("</adaptive-icon>",
+                               '    <monochrome android:drawable="@mipmap/telegyou_main_mono"/>\n</adaptive-icon>'), encoding="utf-8")
+
+    # --- Приватность: значки с чужого GitHub не загружаются и не показываются
+    gate("messenger/BadgeManager.java", [
+        ("refreshAsync(", ""), ("badgeOf(", "null"), ("decorate(", "name"), ("decorateChat(", "title")])

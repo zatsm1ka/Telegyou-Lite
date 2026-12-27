@@ -88,6 +88,7 @@ public final class TelegyouTones {
     public static int surface(boolean dark) { return or(custom(dark), get(N1, dark, 10, 98)); }
     public static int chat(boolean dark) { return or(custom(dark), get(N1, dark, 6, 96)); }
     public static int section(boolean dark) { return get(N1, dark, custom(dark) != 0 ? 13 : 10, 98); }
+    public static int card(boolean dark) { return get(N1, dark, 16, 99); }
     public static int container(boolean dark) { return get(N1, dark, 14, 94); }
     public static int containerHigh(boolean dark) { return get(N1, dark, 17, 92); }
     public static int onSurface(boolean dark) { return get(N1, dark, 90, 10); }
