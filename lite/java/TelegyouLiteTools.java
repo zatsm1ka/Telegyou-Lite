@@ -46,6 +46,10 @@ public final class TelegyouLiteTools {
     private static final Set<String> SKIP = new HashSet<>(Arrays.asList("streak", "best", "total", "version",
             "first_day", "last_day", "update_checked", "update_skipped", "welcome_done"));
 
+    /** SHA-256 of the zatsm1ka signing certificate. The same value is published in README.md. */
+    private static final String CERT = "0f66139560c8965a3a1c69df71e7c4c2b8790f2ca227d5f6f6da8f56dd727742";
+    private static boolean fakeWarned;
+
     private static long callAllowedUntil;
     private static boolean checking;
 
@@ -84,9 +88,39 @@ public final class TelegyouLiteTools {
         }
     }
 
+    // --- Genuine build: a repack is always signed with another key
+
+    /** Stops lazy repacks only: whoever edits the code can remove it, so README and the channel say how to check the file. */
+    @SuppressWarnings("deprecation")
+    public static boolean official() {
+        try {
+            Context c = ApplicationLoader.applicationContext;
+            android.content.pm.Signature[] s = c.getPackageManager()
+                    .getPackageInfo(c.getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES).signatures;
+            if (s == null || s.length != 1) return false;
+            byte[] sum = java.security.MessageDigest.getInstance("SHA-256").digest(s[0].toByteArray());
+            return CERT.equalsIgnoreCase(Utilities.bytesToHex(sum));
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return true; // the check itself failed: do not scare the owner of a genuine build
+        }
+    }
+
+    /** Before the login screen too: that is where a fake would steal the account. */
+    private static void warnFake(Activity activity) {
+        if (fakeWarned || official()) return;
+        fakeWarned = true;
+        AndroidUtilities.runOnUIThread(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            ask(activity, "Неофициальная сборка", "Этот файл подписан не zatsm1ka: его могли изменить. Не вводи здесь номер и код Telegram.\n\nНастоящая версия есть только на GitHub zatsm1ka и в канале @zatsm1kachannel.",
+                    "Скачать настоящую", () -> Browser.openUrl(activity, PAGE));
+        }, 600);
+    }
+
     // --- First launch and daily checks
 
     public static void onResume(Activity activity) {
+        warnFake(activity);
         if (!UserConfig.getInstance(UserConfig.selectedAccount).isClientActivated()) return;
         AndroidUtilities.runOnUIThread(() -> {
             if (activity.isFinishing() || activity.isDestroyed()

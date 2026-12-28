@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Check keys
         env:
@@ -29,18 +29,19 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: recursive
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
 
       - name: Install image tooling for Telegyou assets
         run: python -m pip install --disable-pip-version-check Pillow
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
@@ -89,6 +90,8 @@ jobs:
           ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" :TMessagesProj_App:assembleAfatDebug
 
       - name: Name the APK, show signature and checksum
+        env:
+          RELEASE: ${{ inputs.release }}
         run: |
           V=$(cat lite/VERSION)
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
@@ -97,20 +100,32 @@ jobs:
           cd out
           sha256sum "Telegyou-Lite-$V.apk" | tee "Telegyou-Lite-$V.apk.sha256"
           $BT/apksigner verify --print-certs "Telegyou-Lite-$V.apk" | grep "SHA-256"
+          if [ "$RELEASE" = "true" ] && ! $BT/apksigner verify --print-certs "Telegyou-Lite-$V.apk" | grep -q "SHA-256 digest: 0f66139560c8965a3a1c69df71e7c4c2b8790f2ca227d5f6f6da8f56dd727742"; then
+            echo "::error::Релиз подписан не ключом zatsm1ka"; exit 1
+          fi
           $BT/aapt2 dump badging "Telegyou-Lite-$V.apk" | grep -E "^package|native-code"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Telegyou-Lite-apk
           path: out/*
 
+  release:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Telegyou-Lite-apk
+          path: out
       - name: Publish release
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
         env:
           GH_TOKEN: ${{ github.token }}
-          SIGN_KEYSTORE: ${{ secrets.SIGN_KEYSTORE }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if [ -z "$SIGN_KEYSTORE" ]; then echo "::error::Релиз без своего ключа подписи запрещён"; exit 1; fi
-          V=$(cat lite/VERSION)
+          V=$(ls out/*.apk | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1)
           { echo "SHA-256:"; echo; echo '```'; cat out/*.sha256; echo '```'; } > notes.md
           gh release create "v$V" out/* --target "$GITHUB_SHA" --title "Telegyou Lite $V" --notes-file notes.md

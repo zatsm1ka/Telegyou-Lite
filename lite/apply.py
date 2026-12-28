@@ -112,6 +112,27 @@ edit("ui/Components/AlertsCreator.java", [
      "keepCellRef[0] = keepCell;\n                if (%s) keepCell.setVisibility(android.view.View.GONE);" % LITE, 2),
     ('.getBoolean("keep_mine_last", false);', '.getBoolean("keep_mine_last", false) && !%s;' % LITE, 2)])
 
+# Файл плагина открывается как обычный файл, без отсылки за другой сборкой в чужой канал
+gate("messenger/TelegyouPluginOpen.java", [("boolean open(", "false")])
+
+# --- Копии: ключи входа не уходят в облако, через adb backup и при переносе на другой телефон
+p = pathlib.Path("TMessagesProj/src/main/AndroidManifest.xml")
+s = p.read_text(encoding="utf-8")
+for old, new in (('        android:allowBackup="true"\n',
+                  '        android:allowBackup="false"\n'
+                  '        android:dataExtractionRules="@xml/telegyou_lite_no_backup"\n'),
+                 ('        android:restoreAnyVersion="true"\n', ""),
+                 ('        android:backupAgent=".BackupAgent"\n', "")):
+    if s.count(old) != 1:
+        fail("манифест, копии: " + old.strip())
+    s = s.replace(old, new)
+p.write_text(s, encoding="utf-8")
+domains = ("root", "file", "database", "sharedpref", "external", "device_root", "device_file", "device_database", "device_sharedpref")
+rules = "".join('        <exclude domain="%s" path="."/>\n' % d for d in domains)
+pathlib.Path("TMessagesProj/src/main/res/xml/telegyou_lite_no_backup.xml").write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\n<data-extraction-rules>\n    <cloud-backup>\n%s    </cloud-backup>\n'
+    '    <device-transfer>\n%s    </device-transfer>\n</data-extraction-rules>\n' % (rules, rules), encoding="utf-8")
+
 # --- Пункты меню отключённых функций
 edit("ui/ChatActivity.java", [
     ("headerItem.lazilyAddSubItem(0x7e38,", "if (!%s) headerItem.lazilyAddSubItem(0x7e38," % LITE, 1),
@@ -173,10 +194,10 @@ public class TelegyouLiteFragment extends TelegyouPage {
     protected void build(final Context c, LinearLayout list) {
         LinearLayout card = TelegyouUi.card(c);
 %s        list.addView(card);
-        list.addView(TelegyouUi.note(c, "%s"));
+        list.addView(TelegyouUi.note(c, "%s\\n\\n" + TelegyouLang.t(TelegyouLiteTools.official() ? "@OK@" : "@FAKE@")));
     }
 }
-""" % (body, note("Версия %s, by zatsm1ka\n\nНеофициальный клиент. Основан на Telegyou и Telegram для Android, GPL v2." .replace("%s", pathlib.Path("lite/VERSION").read_text().strip(), 1))), encoding="utf-8")
+""".replace("@OK@", esc("Подпись проверена: официальная сборка")).replace("@FAKE@", esc("Подпись чужая: это неофициальная сборка")) % (body, note("Версия %s, by zatsm1ka\n\nНеофициальный клиент. Основан на Telegyou и Telegram для Android, GPL v2." .replace("%s", pathlib.Path("lite/VERSION").read_text().strip(), 1))), encoding="utf-8")
 edit("ui/SettingsActivity.java", [
     ("presentSettingFragment(new TelegyouWebFragment());", "presentSettingFragment(new TelegyouLiteFragment());", 1)])
 
