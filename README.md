@@ -4,6 +4,10 @@
 
 **[Скачать Telegyou Lite](https://github.com/zatsm1ka/Telegyou-Lite/releases/latest)**
 
+Новости и помощь: [t.me/zatsm1kachannel](https://t.me/zatsm1kachannel). Это единственный официальный канал.
+
+> **Telegyou Lite есть только для Android.** Версии для iPhone нет. Если вам предлагают «Telegyou Lite для iOS», это подделка.
+
 ## Что внутри
 
 **Скорость и память**
