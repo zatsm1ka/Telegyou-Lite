@@ -11,12 +11,17 @@ on:
         type: boolean
         default: false
       test:
-        description: 'Проверить на эмуляторе и выложить APK в ветку apk-test'
+        description: 'Проверить на эмуляторе'
         type: boolean
         default: false
+      apk_from_run:
+        description: 'Не собирать, а положить APK из этой сборки (run id) в ветку apk-test-<id>'
+        type: string
+        default: ''
 
 jobs:
   build:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.apk_from_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
@@ -169,3 +174,29 @@ jobs:
           target: google_apis
           arch: x86_64
           script: bash lite/check.sh
+
+  # Тестовые файлы для своего телефона, до релиза. Каждый раз новая ветка: перезаписывать ветки правила не дают.
+  apk:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.apk_from_run != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: Telegyou-Lite-apk-*
+          merge-multiple: true
+          path: out
+          run-id: ${{ inputs.apk_from_run }}
+          github-token: ${{ github.token }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.apk_from_run }}
+        run: |
+          case "$RUN" in *[!0-9]*|'') echo "bad run id"; exit 1;; esac
+          gh auth setup-git
+          cd out && ls -la && git init -q -b "apk-test-$RUN" && git add .
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Test APK from run $RUN"
+          git push -q "https://github.com/$GITHUB_REPOSITORY.git" "apk-test-$RUN"
