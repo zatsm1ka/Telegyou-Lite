@@ -200,3 +200,42 @@ jobs:
           cd out && ls -la && git init -q -b "apk-test-$RUN" && git add .
           git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Test APK from run $RUN"
           git push -q "https://github.com/$GITHUB_REPOSITORY.git" "apk-test-$RUN"
+
+  # Релиз из уже проверенной сборки: в релиз попадают ровно те файлы, что проверялись на телефоне
+  release_tested:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release && inputs.apk_from_run != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: Telegyou-Lite-apk-*
+          merge-multiple: true
+          path: out
+          run-id: ${{ inputs.apk_from_run }}
+          github-token: ${{ github.token }}
+      - name: Check and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.apk_from_run }}
+        run: |
+          case "$RUN" in *[!0-9]*|'') echo "bad run id"; exit 1;; esac
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cd out
+          sha256sum -c *.sha256
+          for f in *.apk; do
+            "$BT/apksigner" verify --print-certs "$f" | grep -q "SHA-256 digest: 0f66139560c8965a3a1c69df71e7c4c2b8790f2ca227d5f6f6da8f56dd727742" || { echo "чужая подпись: $f"; exit 1; }
+          done
+          cd ..
+          SHA=$(gh api "repos/$GH_REPO/actions/runs/$RUN" -q .head_sha)
+          V=$(ls out/*.apk | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1)
+          { [ -f "lite/notes/$V.md" ] && cat "lite/notes/$V.md"; echo "SHA-256:"; echo; echo '```'; cat out/*.sha256; echo '```'; echo; echo "Подпись: \`0f66139560c8965a3a1c69df71e7c4c2b8790f2ca227d5f6f6da8f56dd727742\`"; } > notes.md
+          cat notes.md
+          gh release create "v$V" out/* --target "$SHA" --title "Telegyou Lite $V" --notes-file notes.md --latest
