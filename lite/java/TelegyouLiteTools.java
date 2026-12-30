@@ -50,6 +50,7 @@ public final class TelegyouLiteTools {
     public static final String TELEGYOU = "https://t.me/telegyoumod";
     /** Shown once after an update. Keep it short: three or four lines. */
     private static final String NEWS = "• Поворот фото больше не съедает память\n"
+            + "• Нет тёмной полосы под описанием в профилях\n"
             + "• Свой цвет: любой оттенок или цвета обоев\n"
             + "• «Плохой интернет» и автоочистка старых медиа\n"
             + "• «Турбо» само включается при экономии заряда\n"

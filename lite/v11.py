@@ -27,6 +27,33 @@ def run(ROOT, LITE, esc, fail, edit):
          "            matrix.postScale(liteScale, liteScale);\n"
          "            Canvas canvas = new Canvas(canvasBitmap);\n", 1)])
 
+    # --- Описание в профиле: затухание текста внизу было цвета фона страницы, а не карточки,
+    # и под каждым описанием рисовалась тёмная полоса
+    M = "org.telegram.messenger."
+    DESIGN = "org.telegram.messenger.TelegyouLite.ON && " + M + "TelegyouExpressive.design()"
+    FADE = M + "TelegyouTones.listCard(resourcesProvider, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider))"
+    edit("ui/Cells/AboutLinkCell.java", [
+        ("        ThemeBind.drawableColorFilter(this, shadowDrawable, Theme.key_windowBackgroundWhite, resourcesProvider, PorterDuff.Mode.SRC_ATOP);\n",
+         "        if (%s) {\n"
+         "            shadowDrawable.setColorFilter(new PorterDuffColorFilter(%s, PorterDuff.Mode.SRC_ATOP));\n"
+         "        } else {\n"
+         "            ThemeBind.drawableColorFilter(this, shadowDrawable, Theme.key_windowBackgroundWhite, resourcesProvider, PorterDuff.Mode.SRC_ATOP);\n"
+         "        }\n" % (DESIGN, FADE), 1),
+        ("        ThemeBind.drawableColorFilter(this, showMoreBackgroundDrawable, Theme.key_windowBackgroundWhite, resourcesProvider, PorterDuff.Mode.MULTIPLY);\n",
+         "        if (%s) {\n"
+         "            showMoreBackgroundDrawable.setColorFilter(new PorterDuffColorFilter(%s, PorterDuff.Mode.MULTIPLY));\n"
+         "        } else {\n"
+         "            ThemeBind.drawableColorFilter(this, showMoreBackgroundDrawable, Theme.key_windowBackgroundWhite, resourcesProvider, PorterDuff.Mode.MULTIPLY);\n"
+         "        }\n" % (DESIGN, FADE), 1),
+        ("            backgroundPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));\n        } catch (Exception e) {",
+         "            backgroundPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));\n"
+         "            if (%s) {\n"
+         "                int fade = %s;\n"
+         "                if (bottomShadow != null && bottomShadow.getBackground() != null) bottomShadow.getBackground().setColorFilter(new PorterDuffColorFilter(fade, PorterDuff.Mode.SRC_ATOP));\n"
+         "                if (showMoreBackgroundDrawable != null) showMoreBackgroundDrawable.setColorFilter(new PorterDuffColorFilter(fade, PorterDuff.Mode.MULTIPLY));\n"
+         "            }\n"
+         "        } catch (Exception e) {" % (DESIGN, FADE), 1)])
+
     # --- Свой оттенок и возврат к цветам обоев
     edit("messenger/TelegyouTheme.java", [
         ('            prefs().edit().putInt("accent", clamp(i, ACCENTS.length)).putBoolean("accent_auto", false).apply();',
