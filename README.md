@@ -40,7 +40,7 @@
 
 ## Установка
 
-1. Скачайте `.apk` из [последнего релиза](https://github.com/zatsm1ka/Telegyou-Lite/releases/latest). Нужен Android 6 или новее.
+1. Скачайте `.apk` из [последнего релиза](https://github.com/zatsm1ka/Telegyou-Lite/releases/latest). Нужен Android 6 или новее. Обычный файл подходит большинству телефонов, а `-arm64` нужен там, где 32-битные приложения не ставятся.
 2. Откройте файл и разрешите установку из этого источника, если Android попросит.
 3. Войдите в свой аккаунт Telegram.
 
@@ -54,9 +54,10 @@ Telegyou Lite ставится рядом с официальным Telegram и 
 
 | Файл | SHA-256 |
 |---|---|
-| `Telegyou-Lite-1.0.0.apk` | `525dfd01b05680bd1bd1cec62fee709e041914a86a5df24c5ec66670113338be` |
+| `Telegyou-Lite-1.1.0.apk` | `01c897258df23225cc129c47fb0bd49c1071698e1610f56641e212a89d3381aa` |
+| `Telegyou-Lite-1.1.0-arm64.apk` | `7bb268a407508d4646935c3068b98e16d439c6cad6865dc6a137d360b0d1b938` |
 
-Как посчитать: `certutil -hashfile Telegyou-Lite-1.0.0.apk SHA256` в Windows, `sha256sum Telegyou-Lite-1.0.0.apk` в Linux и Termux.
+Как посчитать: `certutil -hashfile Telegyou-Lite-1.1.0.apk SHA256` в Windows, `sha256sum Telegyou-Lite-1.1.0.apk` в Linux и Termux.
 
 **Подпись моя.** У всех версий один и тот же отпечаток сертификата (SHA-256):
 
@@ -65,14 +66,14 @@ com.telegyou.lite.beta
 0F:66:13:95:60:C8:96:5A:3A:1C:69:DF:71:E7:C4:C2:B8:79:0F:2C:A2:27:D5:F6:F6:DA:8F:56:DD:72:77:42
 ```
 
-Проверить: `apksigner verify --print-certs Telegyou-Lite-1.0.0.apk`. Команда печатает отпечаток маленькими буквами и без двоеточий, это одно и то же.
+Проверить: `apksigner verify --print-certs Telegyou-Lite-1.1.0.apk`. Команда печатает отпечаток маленькими буквами и без двоеточий, это одно и то же.
 
 Если Android пишет, что обновление не ставится из-за другой подписи, не удаляйте приложение ради этого файла: сначала проверьте, откуда он.
 
 ## Код и авторы
 
 - Код Telegyou Lite: ветка [`lite-v0.1`](https://github.com/zatsm1ka/Telegyou-Lite/tree/lite-v0.1), изменения Lite лежат в папке `lite`
-- Оригинальный Telegyou: [faermeng-design](https://github.com/faermeng-design) и [daniilaivazyanwww-jpg](https://github.com/daniilaivazyanwww-jpg)
+- Оригинальный Telegyou: [faermeng-design](https://github.com/faermeng-design) и [daniilaivazyanwww-jpg](https://github.com/daniilaivazyanwww-jpg), канал [@telegyoumod](https://t.me/telegyoumod)
 - Основа: [Telegram для Android](https://github.com/DrKLO/Telegram)
 - Лицензия: [GNU GPL v2](LICENSE)
 
