@@ -14,12 +14,14 @@ public final class TelegyouLitePrefs {
     /** Positions of hidden tabs start here, so no pager page ever matches them. */
     private static final int HIDDEN = 10;
 
-    private static volatile boolean loaded, turbo, saver, hideText, noScreens, hideRecents, calls, stickers, voice, labels;
+    private static volatile boolean loaded, turbo, autoTurbo, badNet, saver, hideText, noScreens, hideRecents, calls, stickers, voice, labels;
+    private static volatile long powerChecked;
+    private static volatile boolean powerSave;
     private static volatile int shape;
     private static volatile int[] positions;
     private static volatile long wifiChecked;
     private static volatile boolean wifi;
-    private static DownloadController.Preset photosOnly;
+    private static DownloadController.Preset photosOnly, nothing;
 
     private TelegyouLitePrefs() {}
 
@@ -35,6 +37,8 @@ public final class TelegyouLitePrefs {
     public static synchronized void reload() {
         SharedPreferences p = prefs();
         turbo = p.getBoolean("turbo", false);
+        autoTurbo = p.getBoolean("auto_turbo", true);
+        badNet = p.getBoolean("bad_net", false);
         saver = p.getBoolean("saver", false);
         hideText = p.getBoolean("hide_text", true);
         noScreens = p.getBoolean("no_screens", false);
@@ -57,7 +61,31 @@ public final class TelegyouLitePrefs {
         reload();
     }
 
-    public static boolean turbo() { load(); return turbo; }
+    /** The switch itself, for the settings screen. */
+    public static boolean turboSetting() { load(); return turbo; }
+    public static boolean autoTurbo() { load(); return autoTurbo; }
+    public static boolean badNet() { load(); return badNet; }
+
+    /** In effect now: switched on, or the phone saves battery and the automatic turbo is allowed. */
+    public static boolean turbo() {
+        load();
+        return turbo || autoTurbo && powerSave();
+    }
+
+    /** Asked from drawing code, so the system is asked once in a few seconds. */
+    private static boolean powerSave() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (powerChecked == 0 || now - powerChecked > 5000) {
+            powerChecked = now;
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) ApplicationLoader.applicationContext.getSystemService(Context.POWER_SERVICE);
+                powerSave = pm != null && pm.isPowerSaveMode();
+            } catch (Throwable e) {
+                powerSave = false;
+            }
+        }
+        return powerSave;
+    }
     public static boolean saver() { load(); return saver; }
     public static boolean hideText() { load(); return hideText; }
     public static boolean noScreens() { load(); return noScreens; }
@@ -83,10 +111,33 @@ public final class TelegyouLitePrefs {
 
     public static int cacheCheckSeconds() { return cacheLimit() > 0 ? 6 * 60 * 60 : 24 * 60 * 60; }
 
+    // --- Old media: Telegram's own keep-media setting, the same for private chats, groups and channels
+
+    public static final int KEEP_TELEGRAM = 0, KEEP_WEEK = 1, KEEP_MONTH = 2;
+
+    public static int keepMedia() { return prefs().getInt("keep_media", KEEP_TELEGRAM); }
+
+    public static void setKeepMedia(int choice) {
+        prefs().edit().putInt("keep_media", choice).apply();
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            if (!UserConfig.getInstance(account).isClientActivated()) continue;
+            CacheByChatsController c = MessagesController.getInstance(account).getCacheByChatsController();
+            for (int type = CacheByChatsController.KEEP_MEDIA_TYPE_USER; type <= CacheByChatsController.KEEP_MEDIA_TYPE_CHANNEL; type++) {
+                c.setKeepMedia(type, choice == KEEP_WEEK ? CacheByChatsController.KEEP_MEDIA_ONE_WEEK
+                        : choice == KEEP_MONTH ? CacheByChatsController.KEEP_MEDIA_ONE_MONTH : CacheByChatsController.getDefault(type));
+            }
+        }
+        if (choice != KEEP_TELEGRAM) {
+            SharedConfig.lastKeepMediaCheckTime = 0;
+            AutoDeleteMediaTask.run();
+        }
+    }
+
     // --- Traffic
 
     /** Saver is on and the phone is not on Wi-Fi. The network is asked once in a few seconds. */
     public static boolean saverNow() {
+        if (badNet()) return true;
         if (!saver()) return false;
         long now = android.os.SystemClock.elapsedRealtime();
         if (wifiChecked == 0 || now - wifiChecked > 5000) {
@@ -94,6 +145,14 @@ public final class TelegyouLitePrefs {
             wifi = ApplicationLoader.isConnectedToWiFi();
         }
         return !wifi;
+    }
+
+    /** Bad internet: nothing loads by itself, every photo, video, file and voice message waits for a tap. */
+    public static synchronized DownloadController.Preset nothing() {
+        if (nothing == null) {
+            nothing = new DownloadController.Preset(new int[]{0, 0, 0, 0}, 0, 0, 0, false, false, false, false, 50, false);
+        }
+        return nothing;
     }
 
     /** Photos up to 1 MB; videos, files and preloading wait for a tap. */

@@ -92,20 +92,25 @@ public class TelegyouLitePage extends TelegyouPage {
     protected void build(final Context c, LinearLayout list) {
         startCard(c, list);
         if (kind == SPEED) {
-            toggle(c, "Турбо", "Без анимаций и превью камеры, сами загружаются только фото", "turbo", TelegyouLitePrefs.turbo(), this::redraw);
+            toggle(c, "Турбо", "Без анимаций и превью камеры, сами загружаются только фото", "turbo", TelegyouLitePrefs.turboSetting(), this::redraw);
+            toggle(c, "Турбо при экономии заряда", "Включается само, когда на телефоне режим энергосбережения", "auto_turbo", TelegyouLitePrefs.autoTurbo(), this::redraw);
             toggle(c, "Экономия трафика", "В мобильной сети: сжатые фото, видео и файлы по нажатию", "saver", TelegyouLitePrefs.saver(), null);
+            toggle(c, "Плохой интернет", "Везде: фото, видео и файлы только по нажатию, фото уходят сжатыми", "bad_net", TelegyouLitePrefs.badNet(), null);
             arrow(c, "Лимит кэша", limit(TelegyouLitePrefs.cacheLimit()), () -> {
                 String[] names = new String[LIMITS.length];
                 for (int i = 0; i < names.length; i++) names[i] = limit(LIMITS[i]);
                 choose("Лимит кэша", names, i -> TelegyouLitePrefs.setCacheLimit(LIMITS[i]));
             });
+            String[] keep = {"Как в Telegram", "Старше недели", "Старше месяца"};
+            arrow(c, "Удалять старые медиа", TelegyouLang.t(keep[Math.max(0, Math.min(2, TelegyouLitePrefs.keepMedia()))]), () ->
+                    choose("Удалять старые медиа", keep, TelegyouLitePrefs::setKeepMedia));
             String[] shapes = {"Волна", "Круг", "Квадрат"};
             arrow(c, "Форма аватарок", TelegyouLang.t(shapes[Math.max(0, Math.min(2, TelegyouLitePrefs.avatarShape()))]), () ->
                     choose("Форма аватарок", shapes, i -> {
                         TelegyouLitePrefs.set("avatar_shape", i);
                         redraw();
                     }));
-            list.addView(TelegyouUi.note(c, TelegyouLang.t("Когда кэш больше лимита, сначала удаляются старые файлы. Из обычных чатов они загрузятся снова, а медиа секретных чатов восстановить нельзя.\n\nВ «Турбо» аватарки всегда круглые: так быстрее.")));
+            list.addView(TelegyouUi.note(c, TelegyouLang.t("Когда кэш больше лимита, сначала удаляются старые файлы. Из обычных чатов они загрузятся снова, а медиа секретных чатов восстановить нельзя.\n\nСтарые медиа удаляются сами раз в день: из обычных чатов их можно загрузить снова.\n\nВ «Турбо» аватарки всегда круглые: так быстрее.")));
         } else if (kind == PRIVACY) {
             toggle(c, "Скрывать текст в уведомлениях", "Видно, от кого сообщение, но не что в нём", "hide_text", TelegyouLitePrefs.hideText(), null);
             toggle(c, "Запретить скриншоты", "И запись экрана внутри приложения", "no_screens", TelegyouLitePrefs.noScreens(), this::updatePrivacy);

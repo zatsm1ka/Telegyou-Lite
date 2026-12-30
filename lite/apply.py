@@ -14,6 +14,8 @@ sys.path.insert(0, "lite")
 import design
 import features
 import material
+import os
+import v11
 
 ROOT = pathlib.Path("TMessagesProj/src/main/java/org/telegram")
 PKG = "com.telegyou.lite"
@@ -194,10 +196,20 @@ public class TelegyouLiteFragment extends TelegyouPage {
     protected void build(final Context c, LinearLayout list) {
         LinearLayout card = TelegyouUi.card(c);
 %s        list.addView(card);
+        LinearLayout about = TelegyouUi.card(c);
+        about.addView(TelegyouUi.arrowRow(c, TelegyouLang.t("@NEWS@"), org.telegram.messenger.BuildVars.BUILD_VERSION_STRING,
+                () -> TelegyouLiteTools.showNews(getParentActivity())));
+        about.addView(TelegyouUi.divider(c));
+        about.addView(TelegyouUi.arrowRow(c, TelegyouLang.t("@BUG@"), TelegyouLang.t("@BUGSUB@"),
+                () -> TelegyouLiteTools.reportBug(getParentActivity())));
+        about.addView(TelegyouUi.divider(c));
+        about.addView(TelegyouUi.arrowRow(c, TelegyouLang.t("@ORIG@"), "@telegyoumod",
+                () -> org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), TelegyouLiteTools.TELEGYOU)));
+        TelegyouKit.add(list, about, 12);
         list.addView(TelegyouUi.note(c, "%s\\n\\n" + TelegyouLang.t(TelegyouLiteTools.official() ? "@OK@" : "@FAKE@")));
     }
 }
-""".replace("@OK@", esc("Подпись проверена: официальная сборка")).replace("@FAKE@", esc("Подпись чужая: это неофициальная сборка")) % (body, note("Версия %s, by zatsm1ka\n\nНеофициальный клиент. Основан на Telegyou и Telegram для Android, GPL v2." .replace("%s", pathlib.Path("lite/VERSION").read_text().strip(), 1))), encoding="utf-8")
+""".replace("@OK@", esc("Подпись проверена: официальная сборка")).replace("@NEWS@", esc("Что нового")).replace("@BUG@", esc("Сообщить о баге")).replace("@BUGSUB@", esc("Модель телефона и версия, без переписки")).replace("@ORIG@", esc("Telegyou: оригинальный мод")).replace("@FAKE@", esc("Подпись чужая: это неофициальная сборка")) % (body, note("Версия %s, by zatsm1ka\n\nНеофициальный клиент. Основан на Telegyou от faermeng-design и daniilaivazyanwww-jpg и на Telegram для Android, GPL v2. Спасибо авторам Telegyou!" .replace("%s", pathlib.Path("lite/VERSION").read_text().strip(), 1))), encoding="utf-8")
 edit("ui/SettingsActivity.java", [
     ("presentSettingFragment(new TelegyouWebFragment());", "presentSettingFragment(new TelegyouLiteFragment());", 1)])
 
@@ -228,22 +240,27 @@ design.run(ROOT, LITE, esc, fail, edit, gate, cut)
 features.run(ROOT, LITE, esc, fail, edit, gate)
 material.run(ROOT, LITE, fail, edit)
 material.theme(ROOT, LITE, esc, fail, edit)
+v11.run(ROOT, LITE, esc, fail, edit)
 
-# --- Сборка: одна архитектура, своё имя пакета (ставится рядом с Telegyou)
+# --- Сборка: одна архитектура на файл, своё имя пакета (ставится рядом с Telegyou).
+# Обычный файл для 32-битных телефонов (он ставится и на большинство 64-битных), отдельный для чисто 64-битных.
+ABI = os.environ.get("LITE_ABI", "armeabi-v7a")
+if ABI not in ("armeabi-v7a", "arm64-v8a"):
+    fail("LITE_ABI: " + ABI)
 p = pathlib.Path("TMessagesProj_App/build.gradle")
 s = p.read_text(encoding="utf-8")
-s, n = re.subn(r'(\n        afat \{\n            ndk \{\n                abiFilters )[^\n]*', r'\1"armeabi-v7a"', s)
+s, n = re.subn(r'(\n        afat \{\n            ndk \{\n                abiFilters )[^\n]*', r'\1"%s"' % ABI, s)
 if n != 1:
     fail("abiFilters: найдено %d" % n)
 p.write_text(s, encoding="utf-8")
 
-# Нативный код библиотеки тоже только под 32-битный ARM: сборка заметно быстрее
+# Нативный код библиотеки только под эту архитектуру: сборка заметно быстрее
 p = pathlib.Path("TMessagesProj/build.gradle")
 s = p.read_text(encoding="utf-8")
 anchor = "    defaultConfig {\n        minSdk 23\n"
 if s.count(anchor) != 1:
     fail("defaultConfig библиотеки не найден")
-s = s.replace(anchor, anchor + '        ndk {\n            abiFilters "armeabi-v7a"\n        }\n')
+s = s.replace(anchor, anchor + '        ndk {\n            abiFilters "%s"\n        }\n' % ABI)
 p.write_text(s, encoding="utf-8")
 
 p = pathlib.Path("gradle.properties")

@@ -44,7 +44,8 @@ def run(ROOT, LITE, esc, fail, edit, gate):
                             ("Roaming", "turbo() || TelegyouLitePrefs.saver()", "roamingPreset")):
         head = "    public Preset getCurrent%sPreset() {\n" % name
         edit("messenger/DownloadController.java", [
-            (head, head + "        if (TelegyouLitePrefs.%s) return TelegyouLitePrefs.photosOnly(%s.enabled);\n" % (cond, own), 1)])
+            (head, head + "        if (TelegyouLitePrefs.badNet()) return TelegyouLitePrefs.nothing();\n"
+             "        if (TelegyouLitePrefs.%s) return TelegyouLitePrefs.photosOnly(%s.enabled);\n" % (cond, own), 1)])
     edit("messenger/AndroidUtilities.java", [
         ("    public static int getPhotoSize(boolean highQuality) {\n",
          "    public static int getPhotoSize(boolean highQuality) {\n        if (!highQuality && TelegyouLitePrefs.saverNow()) return 800;\n", 1)])

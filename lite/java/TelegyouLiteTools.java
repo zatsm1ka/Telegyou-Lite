@@ -44,7 +44,16 @@ public final class TelegyouLiteTools {
     /** Looks and switches only: no account data, no proxies, no typing history. */
     private static final String[] FILES = {"telegyou_lite", "telegyou_theme", "telegyou_colors", "telegyou_style", "telegyou_black"};
     private static final Set<String> SKIP = new HashSet<>(Arrays.asList("streak", "best", "total", "version",
-            "first_day", "last_day", "update_checked", "update_skipped", "welcome_done"));
+            "first_day", "last_day", "update_checked", "update_skipped", "welcome_done", "news_seen"));
+    private static final String CHANNEL = "https://t.me/zatsm1kachannel";
+    /** The original mod, by faermeng-design and daniilaivazyanwww-jpg. */
+    public static final String TELEGYOU = "https://t.me/telegyoumod";
+    /** Shown once after an update. Keep it short: three or four lines. */
+    private static final String NEWS = "• Поворот фото больше не съедает память\n"
+            + "• Свой цвет: любой оттенок или цвета обоев\n"
+            + "• «Плохой интернет» и автоочистка старых медиа\n"
+            + "• «Турбо» само включается при экономии заряда\n"
+            + "• «Сообщить о баге» в настройках Telegyou Lite";
 
     /** SHA-256 of the zatsm1ka signing certificate. The same value is published in README.md. */
     private static final String CERT = "0f66139560c8965a3a1c69df71e7c4c2b8790f2ca227d5f6f6da8f56dd727742";
@@ -125,20 +134,94 @@ public final class TelegyouLiteTools {
         AndroidUtilities.runOnUIThread(() -> {
             if (activity.isFinishing() || activity.isDestroyed()
                     || SharedConfig.isWaitingForPasscodeEnter || AndroidUtilities.needShowPasscode()) return;
-            if (!welcome(activity)) checkUpdate(activity, false);
+            if (!welcome(activity) && !news(activity)) checkUpdate(activity, false);
         }, 2500);
     }
 
     private static boolean welcome(Activity activity) {
         SharedPreferences p = TelegyouLitePrefs.prefs();
         if (p.getBoolean("welcome_done", false)) return false;
-        p.edit().putBoolean("welcome_done", true).apply();
+        // a new install has nothing to compare with, so the news are not shown to it
+        p.edit().putBoolean("welcome_done", true).putString("news_seen", BuildVars.BUILD_VERSION_STRING).apply();
         ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
         ((ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(info);
-        if (TelegyouLitePrefs.turbo() || info.totalMem > 3300L * 1024 * 1024) return false;
+        if (TelegyouLitePrefs.turboSetting() || info.totalMem > 3300L * 1024 * 1024) return false;
         ask(activity, "Включить «Турбо»?", "На этом телефоне немного памяти. «Турбо» отключит анимации, превью камеры и автозагрузку видео и файлов. Выключить его можно в настройках Telegyou Lite.",
                 "Включить", () -> TelegyouLitePrefs.set("turbo", true));
         return true;
+    }
+
+    // --- What's new, bug reports
+
+    /** Once after an update; a returning user of 1.0.0 has no news_seen yet and sees it too. */
+    private static boolean news(Activity activity) {
+        SharedPreferences p = TelegyouLitePrefs.prefs();
+        String now = BuildVars.BUILD_VERSION_STRING;
+        if (now.equals(p.getString("news_seen", null))) return false;
+        p.edit().putString("news_seen", now).apply();
+        showNews(activity);
+        return true;
+    }
+
+    public static void showNews(Activity activity) {
+        try {
+            AlertDialog.Builder b = new AlertDialog.Builder(activity);
+            b.setTitle(t("Что нового в Telegyou Lite") + " " + BuildVars.BUILD_VERSION_STRING);
+            b.setMessage(t(NEWS));
+            b.setPositiveButton(t("Понятно"), null);
+            b.show();
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** Only what helps to find a bug: no account, no phone number, no chats. The text is shown before anything leaves. */
+    public static String bugText() {
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        try {
+            ((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(info);
+        } catch (Throwable ignored) {
+        }
+        String abi = (android.os.Process.is64Bit() ? "arm64" : "arm32") + "/" + (android.os.Build.SUPPORTED_ABIS.length > 0 ? android.os.Build.SUPPORTED_ABIS[0] : "?");
+        return "Telegyou Lite " + BuildVars.BUILD_VERSION_STRING + (official() ? "" : " (" + t("неофициальная") + ")") + "\n"
+                + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + ", " + abi + "\n"
+                + "Android " + android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + "), "
+                + Math.round(info.totalMem / (1024f * 1024f * 1024f) * 10) / 10f + " " + t("ГБ памяти") + "\n"
+                + t("Турбо") + ": " + (TelegyouLitePrefs.turbo() ? t("вкл.") : t("выкл.")) + "\n\n"
+                + t("Что случилось:") + " ";
+    }
+
+    public static void reportBug(Activity activity) {
+        final String text = bugText();
+        try {
+            AlertDialog.Builder b = new AlertDialog.Builder(activity);
+            b.setTitle(t("Сообщить о баге"));
+            b.setMessage(text + "\n\n" + t("Этот текст скопируется. Вставь его в комментарии в канале и допиши, что случилось. Номера и переписки в нём нет."));
+            b.setPositiveButton(t("Скопировать и открыть канал"), (d, w) -> {
+                AndroidUtilities.addToClipboard(text);
+                Browser.openUrl(activity, CHANNEL);
+            });
+            b.setNegativeButton(t("Отмена"), null);
+            b.show();
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    // --- Photo editor
+
+    /**
+     * Scale of a cropped photo. Telegram drew the whole photo at full size before shrinking it for sending:
+     * on a phone with 2 GB this could run out of memory, and the photo came out wrong or the send stalled.
+     */
+    public static float cropScale(int w, int h) {
+        if (w <= 0 || h <= 0) return 1f;
+        float s = Math.min(1f, AndroidUtilities.getPhotoSize(true) / (float) Math.max(w, h));
+        Runtime rt = Runtime.getRuntime();
+        long free = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory());
+        double need = 4.0 * w * h * s * s * 2; // the copy and room for the sending copies
+        if (need > free && free > 0) s *= (float) Math.sqrt(free / need);
+        return Math.max(.1f, s);
     }
 
     // --- Updates
