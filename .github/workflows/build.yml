@@ -169,25 +169,3 @@ jobs:
           target: google_apis
           arch: x86_64
           script: bash lite/check.sh
-
-  # Тестовые файлы для проверки на своём телефоне, до релиза
-  apk:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}
-    needs: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: Telegyou-Lite-apk-*
-          merge-multiple: true
-          path: out
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh auth setup-git
-          cd out && git init -q -b apk-test && git add .
-          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Test APK from $GITHUB_SHA"
-          git push -q --force "https://github.com/$GITHUB_REPOSITORY.git" apk-test
