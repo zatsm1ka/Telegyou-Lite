@@ -16,6 +16,7 @@ import features
 import material
 import os
 import v11
+import v12
 
 ROOT = pathlib.Path("TMessagesProj/src/main/java/org/telegram")
 PKG = "com.telegyou.lite"
@@ -241,6 +242,7 @@ features.run(ROOT, LITE, esc, fail, edit, gate)
 material.run(ROOT, LITE, fail, edit)
 material.theme(ROOT, LITE, esc, fail, edit)
 v11.run(ROOT, LITE, esc, fail, edit)
+v12.run(ROOT, LITE, esc, fail, edit)
 
 # --- Сборка: одна архитектура на файл, своё имя пакета (ставится рядом с Telegyou).
 # Обычный файл для 32-битных телефонов (он ставится и на большинство 64-битных), отдельный для чисто 64-битных.

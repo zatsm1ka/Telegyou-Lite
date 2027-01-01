@@ -34,7 +34,26 @@ public final class TelegyouCookie {
         return on() && radius * 2 >= rect.width() * .9f;
     }
 
-    public static Path set(Path out, RectF rect) {
+    /** The outline in place. It is rebuilt only when the avatar moves, resizes or changes its shape. */
+    public static final class Shape extends Path {
+        private float l, t, r, b;
+        private int shape = -1;
+
+        public Path at(RectF rect) {
+            int now = TelegyouLitePrefs.avatarShape();
+            if (shape != now || l != rect.left || t != rect.top || r != rect.right || b != rect.bottom) {
+                TelegyouCookie.set(this, rect);
+                shape = now;
+                l = rect.left;
+                t = rect.top;
+                r = rect.right;
+                b = rect.bottom;
+            }
+            return this;
+        }
+    }
+
+    private static Path set(Path out, RectF rect) {
         Matrix m = new Matrix();
         m.setScale(rect.width() / 2f, rect.height() / 2f);
         m.postTranslate(rect.centerX(), rect.centerY());

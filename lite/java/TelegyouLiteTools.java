@@ -49,12 +49,10 @@ public final class TelegyouLiteTools {
     /** The original mod, by faermeng-design and daniilaivazyanwww-jpg. */
     public static final String TELEGYOU = "https://t.me/telegyoumod";
     /** Shown once after an update. Keep it short: three or four lines. */
-    private static final String NEWS = "• Поворот фото больше не съедает память\n"
-            + "• Нет тёмной полосы под описанием в профилях\n"
-            + "• Свой цвет: любой оттенок или цвета обоев\n"
-            + "• «Плохой интернет» и автоочистка старых медиа\n"
-            + "• «Турбо» само включается при экономии заряда\n"
-            + "• «Сообщить о баге» в настройках Telegyou Lite";
+    private static final String NEWS = "• Кружки: волнистая полоска и кнопка паузы сверху\n"
+            + "• Чат целиком в цветах Material You\n"
+            + "• Медленный режим больше не запирает поле ввода\n"
+            + "• Меньше лишней работы при прокрутке";
 
     /** SHA-256 of the zatsm1ka signing certificate. The same value is published in README.md. */
     private static final String CERT = "0f66139560c8965a3a1c69df71e7c4c2b8790f2ca227d5f6f6da8f56dd727742";

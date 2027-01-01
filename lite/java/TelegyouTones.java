@@ -155,6 +155,6 @@ public final class TelegyouTones {
         if (key == Theme.key_undo_infoColor || key == Theme.key_inappPlayerTitle) return onSurface(dark);
         if (key == Theme.key_inappPlayerBackground) return container(dark);
         if (key == Theme.key_dialogFloatingIcon || key == Theme.key_chat_inMediaIcon) return onPrimary(dark);
-        return null;
+        return TelegyouChatTones.override(key, dark);
     }
 }
